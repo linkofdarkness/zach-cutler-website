@@ -43,4 +43,4 @@ This site is where I write about things I discover, projects I'm working on, and
 - **Recent Projects** — Walkthroughs and retrospectives on things I've built.
 - **Knowledge Sharing** — Tips, gotchas, and PSAs for fellow developers.
 
-If any of that sounds interesting, check out the [blog](/blog) or connect with me on [GitHub](https://github.com/zachcutler) or [LinkedIn](https://linkedin.com/in/zachcutler).
+If any of that sounds interesting, check out the [blog](/blog) or connect with me on [GitHub](https://github.com/linkofdarkness) or [LinkedIn](https://linkedin.com/in/zacharytcutler).
