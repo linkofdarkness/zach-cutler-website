@@ -1,6 +1,6 @@
-import {themes as prismThemes} from 'prism-react-renderer';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
+import {afterHoursDark, afterHoursLight} from './src/prism/themes';
 
 const config: Config = {
   title: "Zach Cutler's Tech Blog",
@@ -23,6 +23,14 @@ const config: Config = {
 
   headTags: [
     {
+      tagName: 'link',
+      attributes: {rel: 'preconnect', href: 'https://fonts.googleapis.com'},
+    },
+    {
+      tagName: 'link',
+      attributes: {rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: 'anonymous'},
+    },
+    {
       tagName: 'meta',
       attributes: {
         name: 'keywords',
@@ -36,6 +44,31 @@ const config: Config = {
         name: 'author',
         content: 'Zach Cutler',
       },
+    },
+  ],
+
+  stylesheets: [
+    'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Caveat:wght@500;700&family=Figtree:ital,wght@0,400..700;1,400..700&family=JetBrains+Mono:ital,wght@0,400..600;1,400&display=swap',
+  ],
+
+  plugins: [
+    // Exposes the latest blog posts to the homepage via usePluginData('recent-posts').
+    function recentPostsPlugin() {
+      return {
+        name: 'recent-posts',
+        async allContentLoaded({allContent, actions}) {
+          const blog = allContent['docusaurus-plugin-content-blog']?.default as
+            | {blogPosts: {metadata: {title: string; date: Date; permalink: string}}[]}
+            | undefined;
+          actions.setGlobalData({
+            posts: (blog?.blogPosts ?? []).slice(0, 5).map(({metadata}) => ({
+              title: metadata.title,
+              date: metadata.date,
+              permalink: metadata.permalink,
+            })),
+          });
+        },
+      };
     },
   ],
 
@@ -98,18 +131,18 @@ const config: Config = {
       respectPrefersColorScheme: true,
     },
     navbar: {
-      title: 'Zach Cutler',
+      title: 'zach',
       items: [
-        {to: '/blog', label: 'Blog', position: 'left'},
-        {to: '/about', label: 'About', position: 'left'},
+        {to: '/blog', label: 'writing', position: 'left'},
+        {to: '/about', label: 'about', position: 'left'},
         {
           href: 'https://github.com/linkofdarkness',
-          label: 'GitHub',
+          label: 'github',
           position: 'right',
         },
         {
           href: 'https://linkedin.com/in/zacharytcutler',
-          label: 'LinkedIn',
+          label: 'linkedin',
           position: 'right',
         },
       ],
@@ -148,8 +181,8 @@ const config: Config = {
       copyright: `Copyright © ${new Date().getFullYear()} Zach Cutler. Built with Docusaurus.`,
     },
     prism: {
-      theme: prismThemes.github,
-      darkTheme: prismThemes.dracula,
+      theme: afterHoursLight,
+      darkTheme: afterHoursDark,
       additionalLanguages: ['csharp', 'sql', 'javascript', 'markup', 'bash', 'json', 'swift', 'xml-doc'],
     },
     mermaid: {
