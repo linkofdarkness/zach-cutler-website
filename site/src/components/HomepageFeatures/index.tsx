@@ -5,7 +5,6 @@ import styles from './styles.module.css';
 
 type SkillArea = {
   title: string;
-  icon: string;
   description: ReactNode;
   technologies: string[];
 };
@@ -13,7 +12,6 @@ type SkillArea = {
 const SkillAreas: SkillArea[] = [
   {
     title: 'Web Development',
-    icon: '🌐',
     description: (
       <>
         Full-stack web development with modern frameworks. Building performant,
@@ -31,7 +29,6 @@ const SkillAreas: SkillArea[] = [
   },
   {
     title: 'Mobile Development',
-    icon: '📱',
     description: (
       <>
         Cross-platform and native mobile application development, from iOS-first
@@ -47,7 +44,6 @@ const SkillAreas: SkillArea[] = [
   },
   {
     title: 'Data & Backend',
-    icon: '🗄️',
     description: (
       <>
         Database design, optimization, and backend systems. Writing efficient
@@ -64,11 +60,10 @@ const SkillAreas: SkillArea[] = [
   },
 ];
 
-function SkillCard({title, icon, description, technologies}: SkillArea) {
+function SkillCard({title, description, technologies}: SkillArea) {
   return (
     <div className={clsx('col col--4')}>
       <div className="skill-card">
-        <div style={{fontSize: '2rem', marginBottom: '0.5rem'}}>{icon}</div>
         <Heading as="h3">{title}</Heading>
         <p>{description}</p>
         <div className="tech-tags">
@@ -87,9 +82,9 @@ export default function HomepageFeatures(): ReactNode {
   return (
     <section className={clsx(styles.features, 'skills-section')}>
       <div className="container">
-        <div style={{textAlign: 'center', marginBottom: '2rem'}}>
-          <Heading as="h2">What I Work With</Heading>
-          <p style={{fontSize: '1.1rem', opacity: 0.8}}>
+        <div style={{marginBottom: '2rem'}}>
+          <Heading as="h2">what I work with</Heading>
+          <p style={{color: 'var(--zc-muted)'}}>
             10+ years of building software across the full stack
           </p>
         </div>
