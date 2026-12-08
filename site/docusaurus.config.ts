@@ -1,6 +1,7 @@
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 import {afterHoursDark, afterHoursLight} from './src/prism/themes';
+import tagWebPlugin from './src/plugins/tagWeb';
 
 const config: Config = {
   title: "Zach Cutler's Tech Blog",
@@ -52,6 +53,7 @@ const config: Config = {
   ],
 
   plugins: [
+    tagWebPlugin,
     // Exposes the latest blog posts to the homepage via usePluginData('recent-posts').
     function recentPostsPlugin() {
       return {
