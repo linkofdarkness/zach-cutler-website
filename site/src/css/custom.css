@@ -1,6 +1,6 @@
 /*
  * "Signal, after hours" identity.
- * Warm paper / warm black grounds, one chartreuse signal colour,
+ * Warm paper (light) / slate (dark) grounds, one chartreuse signal colour,
  * Bricolage Grotesque headlines, Figtree body, JetBrains Mono code,
  * Caveat for the occasional handwritten note.
  */
@@ -89,13 +89,13 @@
 }
 
 [data-theme='dark'] {
-  --zc-paper: #14120f;
-  --zc-surface: #1c1a16;
-  --zc-surface-2: #25211b;
-  --zc-ink: #efe9de;
-  --zc-ink-soft: #d9d2c5;
-  --zc-muted: #a39c90;
-  --zc-rule: #2e2a23;
+  --zc-paper: #0f141b;
+  --zc-surface: #161d26;
+  --zc-surface-2: #1f2833;
+  --zc-ink: #e6ebf1;
+  --zc-ink-soft: #c7d0db;
+  --zc-muted: #93a0b0;
+  --zc-rule: #283241;
   --zc-link: #c6f24e;
   --zc-highlight: rgba(198, 242, 78, 0.32);
   --zc-note: #ffb38a;
@@ -197,7 +197,7 @@ code {
 
 [data-theme='dark'] .footer,
 [data-theme='dark'] .footer--dark {
-  --ifm-footer-background-color: #100e0c;
+  --ifm-footer-background-color: #0a0e13;
 }
 
 .footer {
