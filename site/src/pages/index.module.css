@@ -19,8 +19,8 @@
 .highlight {
   background: linear-gradient(
     transparent 58%,
-    var(--zc-signal) 58%,
-    var(--zc-signal) 92%,
+    var(--zc-hero-mark) 58%,
+    var(--zc-hero-mark) 92%,
     transparent 92%
   );
   padding: 0 0.08em;
