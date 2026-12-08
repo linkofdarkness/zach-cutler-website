@@ -42,7 +42,7 @@ function HomepageHeader() {
           </div>
         </div>
         <figure className={styles.polaroid}>
-          <img src="/img/profile-image.png" alt="Portrait of Zach Cutler" />
+          <img src="/img/profile-image.webp" alt="Portrait of Zach Cutler" />
           <figcaption className="zc-note">that&apos;s me ↑</figcaption>
         </figure>
       </div>
