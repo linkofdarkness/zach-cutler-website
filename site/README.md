@@ -14,7 +14,9 @@ The site will be available at `http://localhost:3000`.
 
 ## Writing a Blog Post
 
-Create a new directory in the `blog/` folder. The directory name should follow the format `YYYY-slug` (e.g., `2026-my-post`), and the main file should be named `index.md`. This folder-based layout allows you to co-locate images and other assets with your posts. For simple, asset-free posts, you can also write a standalone file named `YYYY-slug.md`.
+Create a new directory in the `blog/` folder. The directory name should follow the format `YYYY-slug` (e.g., `2026-my-post`), and the main file should be named `index.md`. Keep the hero image and other assets alongside the post.
+
+After the front matter, arrange each article in this order: the hero image, any applicable disclaimers or disclosures, and then the article content. Omit the disclaimer when none is needed.
 
 ### Minimal post template
 
@@ -32,6 +34,10 @@ tags: [dotnet, tips]
 description: "A short description for SEO and social sharing."
 keywords: [relevant, search, terms]
 ---
+
+![Description of the hero image](./hero.png)
+
+Disclaimer or disclosure, when applicable.
 
 Intro paragraph shown on the blog listing page.
 

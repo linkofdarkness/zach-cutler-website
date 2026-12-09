@@ -3,22 +3,26 @@ slug: 2026-macos-github-actions-runner-fleet
 title: "Running a Small GitHub Actions Runner Fleet on macOS"
 date: 2026-07-11
 last_update:
-  date: 2026-07-11
+  date: 2026-12-08
   author: Zach Cutler
 authors:
   - name: Zach Cutler
 tags: [github, github-actions, macos, automation, devops]
-description: "How this machine hosts multiple self-hosted GitHub Actions runners with a dedicated macOS account, isolated runner directories, and LaunchDaemons."
+description: "How I first hosted multiple self-hosted GitHub Actions runners with a dedicated macOS account, isolated runner directories, and LaunchDaemons."
 keywords: [GitHub Actions, self-hosted runners, macOS, LaunchDaemons, launchd, CI, automation, DevOps]
 ---
 
 ![Mac mini running multiple GitHub Actions pipeline flows](./runner-fleet-hero.png)
 
+> **December 2026 update**
+>
+> My 8 GB Mac mini now keeps one disposable macOS runner ready at a time. GitHub-hosted runners handle the fallback when the Mac is busy or unavailable. The original proposal also included running Linux jobs on the Mac with Apple’s `container` tool. I deferred that part of the proposal. The [Tart runner follow-up](/blog/2026-ephemeral-github-actions-runners-with-tart) explains what I ended up using and why.
+
 GitHub Actions are awesome. They make it easy to run compilation and tests on pull requests, automate release pipelines, publish packages, and keep project automation close to the code it supports.
 
 For public repositories, that can all be free. For private repositories and heavier usage, the hosted runner minutes can start to add up. Instead of paying for more usage, I wanted to put an existing Mac mini to work and let it handle a meaningful chunk of my CI load. Cost was the starting point, but self-hosted runners also provide larger local caches, access to Apple tooling, a persistent environment, private network reachability, and more control over how CI capacity is carved up.
 
-This machine uses a small macOS runner fleet: multiple GitHub Actions runner installations live under a dedicated runner account, and macOS `launchd` keeps each runner online through configured LaunchDaemons.
+The first setup used a small macOS runner fleet. Multiple GitHub Actions runner installations lived under a dedicated runner account, and macOS `launchd` kept each runner online through configured LaunchDaemons.
 
 <!-- truncate -->
 
@@ -267,9 +271,9 @@ sudo launchctl print system/actions.runner.<runner-group>.<runner-number>
 
 Repeat that flow for each numbered runner instance. The runner package can be downloaded once and copied into each instance, but each instance still needs its own registration because GitHub treats each worker as a distinct runner.
 
-After the runners are registered and online, GitHub shows each numbered worker under the organization runners page:
+After the runners are registered and online, check each worker’s status in the organization’s **Actions → Runners** settings. Here’s how the original fleet looked after setup.
 
-![GitHub Actions runners page showing five idle self-hosted macOS runners](./runners-after-setup.png)
+![GitHub Actions runners page showing five idle runners from the original macOS fleet](./runners-after-setup.png)
 
 ## Operating the Fleet
 
