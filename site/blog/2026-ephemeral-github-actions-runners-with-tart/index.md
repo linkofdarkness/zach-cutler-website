@@ -26,6 +26,8 @@ The original fleet gave me more CI capacity, but every build inherited whatever 
 
 My 8 GB Mac mini keeps one macOS runner ready in a Tart VM. A .NET service replaces the VM after each job so the next job starts clean. When the Mac is busy or unavailable, builds fall back to GitHub-hosted runners.
 
+The example includes the .NET manager, guest setup, and configuration instructions. [GitHub Actions Tart manager example](https://github.com/linkofdarkness/zach-cutler-website/tree/main/examples/github-actions-tart-manager)
+
 > **The original Linux proposal.** I also planned to run general-purpose Linux jobs, such as `dotnet build` and `npm ci`, on the Mac using Apple’s `container` tool, which runs Linux containers in lightweight VMs. I tested Linux separately in an Ubuntu Tart VM. With 8 GB of RAM and Android builds working in the macOS guest, I deferred the separate Linux runner. Xcode jobs still need macOS. [Apple’s `container` project](https://github.com/apple/container)
 
 ## How the Warm Runner Works
