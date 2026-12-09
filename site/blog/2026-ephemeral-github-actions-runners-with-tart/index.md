@@ -12,6 +12,8 @@ description: "How an 8 GB Mac mini runs one ephemeral macOS GitHub Actions runne
 keywords: [GitHub Actions, ephemeral runners, Tart, Mac mini, Linux, macOS, ARM64, .NET, CI]
 ---
 
+![Tart for Apple Silicon](./tart.webp)
+
 In [my earlier article about running a small GitHub Actions runner fleet on macOS](/blog/2026-macos-github-actions-runner-fleet), I put an existing Mac mini to work with a dedicated service account, separate runner directories, and a LaunchDaemon for each worker. It gave me useful CI capacity without adding another machine.
 
 Those runners also reused their environments. Every build inherited a machine that previous builds had already touched: installed SDKs, package caches, workspaces, temporary files, and whatever else a workflow left behind. Separate directories made that manageable, but I wanted a cleaner starting point for each job and a stronger boundary between build code and the host.
