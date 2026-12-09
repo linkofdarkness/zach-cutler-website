@@ -3,7 +3,7 @@ slug: 2026-ephemeral-github-actions-runners-with-tart
 title: "Running One Disposable GitHub Actions Runner on an 8 GB Mac mini"
 date: 2026-11-07
 last_update:
-  date: 2026-12-08
+  date: 2026-12-09
   author: Zach Cutler
 authors:
   - name: Zach Cutler
@@ -14,53 +14,37 @@ keywords: [GitHub Actions, ephemeral runners, Tart, Mac mini, Linux, macOS, ARM6
 
 ![Tart for Apple Silicon](./tart.webp)
 
-In [my earlier article about running a small GitHub Actions runner fleet on macOS](/blog/2026-macos-github-actions-runner-fleet), I put an existing Mac mini to work with a dedicated service account, separate runner directories, and a LaunchDaemon for each worker. It gave me useful CI capacity without adding another machine.
+> **Previous approach.** I originally ran several persistent GitHub Actions runners on this Mac mini under a dedicated account, with a LaunchDaemon for each runner. I covered that setup in [Running a Small GitHub Actions Runner Fleet on macOS](/blog/2026-macos-github-actions-runner-fleet).
 
-Those runners also reused their environments. Every build inherited a machine that previous builds had already touched: installed SDKs, package caches, workspaces, temporary files, and whatever else a workflow left behind. Separate directories made that manageable, but I wanted a cleaner starting point for each job and a stronger boundary between build code and the host.
+## Why I Wanted Disposable Runners
 
-My original proposal included Linux containers on the same Mac. I ended up with one disposable macOS runner because the Mac mini has 8 GB of RAM and the jobs I wanted to move could run in a single Tart VM. GitHub-hosted runners take over when the Mac is busy or unavailable.
+The original fleet gave me more CI capacity, but every build inherited whatever the previous jobs left behind, from installed SDKs and package caches to workspaces and temporary files. I wanted each job to start from a known image, install the dependencies declared in its workflow, and keep changes inside a guest I could discard at the end.
 
 <!-- truncate -->
 
 ## What Runs Today
 
-The Mac mini runs one VM at a time. The macOS guest gets 5 GiB (5,120 MiB) of RAM, which leaves the rest for macOS on the host and the runner manager. My .NET service runs under a dedicated macOS account with `launchd`. It clones a prepared Tart image, boots the clone, and uses a GitHub App to request a short-lived registration token. The clone registers as an ephemeral runner in a runner group limited to the repositories that use it. After one job, the manager deletes the VM and starts a fresh one. Warm means a fresh runner is waiting for work.
+My 8 GB Mac mini keeps one macOS runner ready in a Tart VM. A .NET service replaces the VM after each job so the next job starts clean. When the Mac is busy or unavailable, builds fall back to GitHub-hosted runners.
 
-The workflows probe for an available self-hosted runner before assigning the build. A hosted selector dispatches a tiny job with the Mac’s runner labels and gives it 90 seconds to finish. The selector uses the workflow’s `GITHUB_TOKEN`. The probe checks out no code and gets no token permissions. When the probe succeeds, it uses up that runner’s one job, so the actual build gets a fresh clone. If the Mac is busy, asleep, or still replacing the VM when the probe times out, the selector sends the build to GitHub-hosted infrastructure. Keeping a runner ready also lets me run the manager without an incoming webhook or public tunnel.
+> **The original Linux proposal.** I also planned to run general-purpose Linux jobs, such as `dotnet build` and `npm ci`, on the Mac using Apple’s `container` tool, which runs Linux containers in lightweight VMs. I tested Linux separately in an Ubuntu Tart VM. With 8 GB of RAM and Android builds working in the macOS guest, I deferred the separate Linux runner. Xcode jobs still need macOS. [Apple’s `container` project](https://github.com/apple/container)
 
-iOS builds fall back to `macos-26`. Android and server builds fall back to `ubuntu-latest`. The Android workflows build APKs and AABs on either OS, which took away my main reason for keeping a separate Linux runner warm.
+## How the Warm Runner Works
 
-## Why I Wanted Disposable Runners
+### Creating and Replacing the VM
 
-The original fleet solved the immediate capacity problem. This iteration is about making the build environment predictable.
+The macOS guest gets 5 GiB (5,120 MiB) of RAM, which leaves the rest for macOS on the host and the runner manager. My .NET service runs under a dedicated macOS account with `launchd`. It clones a prepared Tart image, boots the clone, and uses a GitHub App to request a short-lived registration token. The clone registers as an ephemeral runner in a group limited to the repositories that use it.
 
-I want each job to start from a known image, install the dependencies declared by its workflow, execute once, and leave behind logs and artifacts rather than a modified runner. The physical Mac should host the VM manager and its infrastructure, while application builds happen inside guests.
+After one job, the manager deletes the VM and starts a fresh one. Keeping a fresh guest ready moves the initial boot ahead of the job. Each build still installs its project-specific dependencies, and the next guest still needs time to boot. Warm mode also lets the manager run without an incoming webhook or public tunnel.
 
-That changes three things:
+### Routing Jobs and Falling Back
 
-- **Lifetime:** a runner belongs to one job. Its VM is discarded afterward.
-- **Isolation:** build commands modify the guest rather than the host's SDK installations or home directory.
-- **Configuration:** the repository declares the SDKs, runtimes, and workloads it needs instead of relying on something I installed on the Mac months ago.
+A hosted selector dispatches a small probe with the Mac’s runner labels and gives it 90 seconds to finish. The selector uses the workflow’s `GITHUB_TOKEN`. The probe checks out no code and gets no token permissions. A successful probe consumes that runner’s one job, so the build uses the next clone. If the probe times out, the selector sends the build to GitHub-hosted infrastructure.
 
-Booting a guest and preparing dependencies takes time. Keeping one fresh guest waiting moves the first boot ahead of the job. Jobs still have to prepare their project-specific dependencies, and the next guest still has to boot after a job finishes.
-
-## The Original Proposal
-
-### Apple’s `container` for Linux Jobs
-
-I originally proposed running general-purpose Linux jobs such as `dotnet build` and `npm ci` in [Apple’s `container` tool](https://github.com/apple/container). It runs Linux containers in lightweight virtual machines on Apple silicon. I would still have needed to register and replace the GitHub runners, and Xcode jobs would have needed a separate macOS guest.
-
-I set the container path aside while testing Tart as a common VM layer for both guests. The Linux prototype used an Ubuntu Tart VM. With 8 GB of RAM and Android building on the macOS guest, I left the separate Linux runner out of the day-to-day setup.
-
-### Cilicon for macOS Jobs
-
-[Cilicon](https://github.com/traderepublic/Cilicon) is an existing application for ephemeral macOS CI on Apple Silicon. Its focus fits the Apple build side of this problem well, and it is worth evaluating before writing a runner manager for a macOS-only workload.
-
-My fleet also builds things that do not need macOS: backend services, web applications, and general automation. Using a full macOS image with Apple tooling for all of those jobs would allocate resources to an environment they do not require.
+iOS builds fall back to `macos-26`. Android and server builds fall back to `ubuntu-latest`. The Android workflows build APKs and AABs on either OS.
 
 ## The Tart Prototype With Two Images
 
-[Tart supports creating and running both Linux and macOS VMs on Apple Silicon](https://tart.run/quick-start/). That gives me a common set of clone, start, stop, and delete operations while keeping separate guest images.
+I considered [Cilicon](https://github.com/traderepublic/Cilicon) for ephemeral macOS builds. A smaller Linux image also made sense for backend, web, and automation jobs that did not need Xcode. Tart let me test the same clone, start, stop, and delete operations with both Linux and macOS guests. [Tart quick start](https://tart.run/quick-start/)
 
 The two-image prototype was designed around GitHub webhooks. This is the path I explored before settling on warm mode.
 
