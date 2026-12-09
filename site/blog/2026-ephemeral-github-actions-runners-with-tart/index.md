@@ -1,14 +1,14 @@
 ---
 slug: 2026-ephemeral-github-actions-runners-with-tart
-title: "From Persistent Runners to Disposable Linux and macOS VMs on a Mac mini"
+title: "Running One Disposable GitHub Actions Runner on an 8 GB Mac mini"
 date: 2026-11-07
 last_update:
-  date: 2026-11-07
+  date: 2026-12-08
   author: Zach Cutler
 authors:
   - name: Zach Cutler
 tags: [github, github-actions, macos, ubuntu, dotnet, automation, devops]
-description: "Moving a Mac mini runner fleet toward ephemeral Linux and macOS Tart VMs, explicit workflow dependencies, and a .NET runner manager."
+description: "How an 8 GB Mac mini runs one ephemeral macOS GitHub Actions runner with Tart, why builds fall back to GitHub, and where Apple’s Linux containers fit in the original proposal."
 keywords: [GitHub Actions, ephemeral runners, Tart, Mac mini, Linux, macOS, ARM64, .NET, CI]
 ---
 
@@ -16,11 +16,19 @@ In [my earlier article about running a small GitHub Actions runner fleet on macO
 
 Those runners also reused their environments. Every build inherited a machine that previous builds had already touched: installed SDKs, package caches, workspaces, temporary files, and whatever else a workflow left behind. Separate directories made that manageable, but I wanted a cleaner starting point for each job and a stronger boundary between build code and the host.
 
-The next version uses disposable Linux and macOS virtual machines, with Tart providing the VM layer and a .NET service coordinating their lifecycle. Linux handles the work that can run there; macOS is reserved for jobs that actually need Apple tooling.
+My original proposal included Linux containers on the same Mac. I ended up with one disposable macOS runner because the Mac mini has 8 GB of RAM and the jobs I wanted to move could run in a single Tart VM. GitHub-hosted runners take over when the Mac is busy or unavailable.
 
 <!-- truncate -->
 
-## What I Want to Change
+## What Runs Today
+
+The Mac mini runs one VM at a time. The macOS guest gets 5 GiB (5,120 MiB) of RAM, which leaves the rest for macOS on the host and the runner manager. My .NET service runs under a dedicated macOS account with `launchd`. It clones a prepared Tart image, boots the clone, and uses a GitHub App to request a short-lived registration token. The clone registers as an ephemeral runner in a runner group limited to the repositories that use it. After one job, the manager deletes the VM and starts a fresh one. Warm means a fresh runner is waiting for work.
+
+The workflows probe for an available self-hosted runner before assigning the build. A hosted selector dispatches a tiny job with the Mac’s runner labels and gives it 90 seconds to finish. The selector uses the workflow’s `GITHUB_TOKEN`. The probe checks out no code and gets no token permissions. When the probe succeeds, it uses up that runner’s one job, so the actual build gets a fresh clone. If the Mac is busy, asleep, or still replacing the VM when the probe times out, the selector sends the build to GitHub-hosted infrastructure. Keeping a runner ready also lets me run the manager without an incoming webhook or public tunnel.
+
+iOS builds fall back to `macos-26`. Android and server builds fall back to `ubuntu-latest`. The Android workflows build APKs and AABs on either OS, which took away my main reason for keeping a separate Linux runner warm.
+
+## Why I Wanted Disposable Runners
 
 The original fleet solved the immediate capacity problem. This iteration is about making the build environment predictable.
 
@@ -32,17 +40,15 @@ That changes three things:
 - **Isolation:** build commands modify the guest rather than the host's SDK installations or home directory.
 - **Configuration:** the repository declares the SDKs, runtimes, and workloads it needs instead of relying on something I installed on the Mac months ago.
 
-There is a cost: booting guests and preparing dependencies takes time. I am choosing a reproducible baseline over an indefinitely warm environment, then adding deliberate caching where it helps.
+Booting a guest and preparing dependencies takes time. Keeping one fresh guest waiting moves the first boot ahead of the job. Jobs still have to prepare their project-specific dependencies, and the next guest still has to boot after a job finishes.
 
-## The Simpler Options I Considered
+## The Original Proposal
 
-### Apple Containers for Linux Jobs
+### Apple’s `container` for Linux Jobs
 
-[Apple's `container` project](https://github.com/apple/container) runs Linux containers in lightweight VMs on Apple Silicon. It is attractive for a Linux runner pool without Docker Desktop, especially when the jobs mostly run shell commands such as `dotnet build` or `npm ci`.
+I originally proposed running general-purpose Linux jobs such as `dotnet build` and `npm ci` in [Apple’s `container` tool](https://github.com/apple/container). It runs Linux containers in lightweight virtual machines on Apple silicon. I would still have needed to register and replace the GitHub runners, and Xcode jobs would have needed a separate macOS guest.
 
-That would let me use an existing container runtime for environment creation and disposal. It would still need something to register GitHub runners and replace them after jobs. More importantly for this setup, Apple Containers provide Linux guests; they do not provide the macOS environment needed for Xcode builds.
-
-It remains a useful option if the scope is Linux CI. I wanted one VM lifecycle model that could cover both operating systems.
+I set the container path aside while testing Tart as a common VM layer for both guests. The Linux prototype used an Ubuntu Tart VM. With 8 GB of RAM and Android building on the macOS guest, I left the separate Linux runner out of the day-to-day setup.
 
 ### Cilicon for macOS Jobs
 
@@ -50,17 +56,11 @@ It remains a useful option if the scope is Linux CI. I wanted one VM lifecycle m
 
 My fleet also builds things that do not need macOS: backend services, web applications, and general automation. Using a full macOS image with Apple tooling for all of those jobs would allocate resources to an environment they do not require.
 
-### Why I Want Both Linux and macOS
-
-For this machine, my intended default is a smaller Linux image for general builds, with a separate macOS image for Xcode, Apple SDKs, and platform-specific workloads. That should leave more memory and disk headroom for useful work than giving every job an Xcode-equipped guest. I have not benchmarked the difference yet; this is a resource allocation decision rather than a measured performance claim.
-
-Linux jobs still consume real CPU, memory, storage, and boot time. The goal is to allocate an appropriate environment for each workload, and cap total concurrency so the Mac stays healthy.
-
-## One VM Layer, Two Images
+## The Tart Prototype With Two Images
 
 [Tart supports creating and running both Linux and macOS VMs on Apple Silicon](https://tart.run/quick-start/). That gives me a common set of clone, start, stop, and delete operations while keeping separate guest images.
 
-The design looks like this:
+The two-image prototype was designed around GitHub webhooks. This is the path I explored before settling on warm mode.
 
 ```mermaid
 flowchart TD
@@ -78,7 +78,7 @@ flowchart TD
 
 The manager provisions capacity. GitHub still assigns jobs to eligible runners according to their labels and runner groups. A VM created in response to one queued job is not inherently bound to that particular job; another eligible job can reach it first. The manager needs to track the runner that actually executes each job.
 
-There are two useful milestones here. We have prepared the guest images and confirmed a manually registered Ubuntu ephemeral runner can execute a GitHub Actions job. An initial .NET 10 manager solution has also been generated, but at the time of writing it still needs compilation and end-to-end validation on the Mac. The walkthrough below separates that working manual path from the automation being built around it.
+I prepared both guest images and confirmed that a manually registered Ubuntu runner could execute a single GitHub Actions job. That experiment gave me a way to check the runner lifecycle before automating it. The following steps describe the prototype.
 
 ## 1. Prepare Golden Images
 
@@ -89,7 +89,7 @@ brew install cirruslabs/cli/tart
 tart list
 ```
 
-Our local images are named `ubuntu` and `macos27xcode`. These are local names from this setup, not image identifiers readers should expect to find in a registry. In particular, the macOS image name is not a version requirement for this design.
+The examples use `example-ubuntu-ci` and `example-macos-ci` as image names. Substitute the names of the images you prepare.
 
 Before following the remaining commands, create or obtain compatible ARM64 images using the [Tart image preparation instructions](https://tart.run/quick-start/#creating-vm-images), then prepare each guest with:
 
@@ -98,7 +98,7 @@ Before following the remaining commands, create or obtain compatible ARM64 image
 - An installed but **unregistered** runner, with no previous job workspace or registration credentials.
 - A reviewed OS baseline; the macOS image also includes the selected Xcode installation and its required setup.
 
-For the examples, the guest account is `admin`, the runner lives in `~/actions-runner`, and the host uses a dedicated SSH key at `~/.ssh/tart-runner`. Adjust those to match your images. Verify SSH host identities rather than disabling host key checks globally.
+Substitute your guest username and SSH key path in the commands below. These examples assume the runner is installed in `~/actions-runner` inside the guest. Verify the guest’s SSH host identity before connecting.
 
 Shut down the prepared guests before treating them as golden images. Jobs run in clones; the source images stay available for the next job. Image updates should be intentional and tested, with a way to identify which image revision a job used.
 
@@ -111,7 +111,7 @@ Before automating VM creation, I tested the smaller loop: clone a VM, register o
 On the Mac, clone the prepared Ubuntu image and start it:
 
 ```bash
-tart clone ubuntu runner-test-001
+tart clone example-ubuntu-ci runner-test-001
 tart run --no-graphics runner-test-001
 ```
 
@@ -119,23 +119,26 @@ Leave the VM process running. In another host terminal, find the guest and conne
 
 ```bash
 tart ip runner-test-001
-ssh -i ~/.ssh/tart-runner admin@$(tart ip runner-test-001)
+GUEST_USER="your-guest-user"
+SSH_KEY="$HOME/.ssh/example-ci-key"
+ssh -i "$SSH_KEY" "${GUEST_USER}@$(tart ip runner-test-001)"
 ```
 
-In the GitHub organization's **Settings → Actions → Runners → New self-hosted runner**, select Linux and ARM64 and obtain a temporary registration token. For this setup the organization is `lod-softworks`; substitute your own organization when following along.
+In the GitHub organization's **Settings → Actions → Runners → New self-hosted runner**, select Linux and ARM64 and obtain a temporary registration token. Use your own GitHub organization in the registration command.
 
 Inside the guest, enter the token without recording it literally in shell history, then register the runner:
 
 ```bash
 cd ~/actions-runner
+GITHUB_ORG="your-organization"
 read -r -s -p 'Registration token: ' RUNNER_REGISTRATION_TOKEN
 printf '\n'
 
 ./config.sh \
-  --url https://github.com/lod-softworks \
+  --url "https://github.com/${GITHUB_ORG}" \
   --token "$RUNNER_REGISTRATION_TOKEN" \
   --name tart-linux-test-001 \
-  --labels tart \
+  --labels example-ci \
   --ephemeral \
   --unattended
 
@@ -145,7 +148,7 @@ unset RUNNER_REGISTRATION_TOKEN
 
 This example uses Bash in the Ubuntu guest. The token is still passed to the registration process, so the guest should be treated as sensitive during bootstrap and command arguments must be redacted from manager logs.
 
-The runner should appear in GitHub with `self-hosted`, `Linux`, `ARM64`, and the custom `tart` label. Trigger a small workflow in an authorized organization repository:
+The runner should appear in GitHub with `self-hosted`, `Linux`, `ARM64`, and the example label `example-ci`. Trigger a small workflow in an authorized organization repository:
 
 ```yaml
 name: Test Tart Runner
@@ -158,7 +161,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: [self-hosted, Linux, ARM64, tart]
+    runs-on: [self-hosted, Linux, ARM64, example-ci]
     timeout-minutes: 10
     steps:
       - name: Verify guest environment
@@ -180,13 +183,13 @@ tart stop runner-test-001
 tart delete runner-test-001
 ```
 
-That was the manual Ubuntu test path. The macOS image needs the same job-and-cleanup validation before I treat both pools as ready.
+The Ubuntu test proved the single-job registration and manual cleanup path. The warm runner I use today follows the same lifecycle with the macOS image and automated cleanup.
 
 ## 3. Make the Workflow Declare Its Dependencies
 
 A fresh VM quickly reveals hidden dependencies. If `dotnet build` worked only because I installed an SDK interactively on the old host, the workflow needs to say which SDK it expects.
 
-For example, a Linux .NET build can explicitly install its SDK with [`actions/setup-dotnet`](https://github.com/actions/setup-dotnet):
+In the Ubuntu prototype, a .NET build could install its SDK explicitly with [`actions/setup-dotnet`](https://github.com/actions/setup-dotnet). The `runs-on` labels in this example target that experimental Linux runner.
 
 ```yaml
 name: Build .NET
@@ -201,7 +204,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: [self-hosted, Linux, ARM64, tart]
+    runs-on: [self-hosted, Linux, ARM64, example-ci]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -220,11 +223,11 @@ Node projects should similarly select their Node version, install dependencies f
 
 Caching can reduce repeated downloads, but a cache should be an optional acceleration. A missing cache must still result in a correct build. I also want caches separated by OS, architecture, and dependency inputs rather than sharing writable host directories across every guest.
 
-## 4. Automate It with a .NET Manager
+## 4. Design the Webhook Mode
 
-The manual process establishes what the service needs to automate. The initial manager design uses ASP.NET Core on .NET 10, SQLite for durable job and VM records, and `launchd` to keep the host service running.
+The manual process showed what the service needed to automate. The manager includes a separate queued mode, built with ASP.NET Core on .NET 10 and SQLite for durable job and VM records. The Mac mini uses warm mode today.
 
-GitHub's [`workflow_job` event](https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_job) supplies lifecycle notifications. The intended manager flow is:
+In queued mode, GitHub’s [`workflow_job` event](https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_job) supplies lifecycle notifications. The design I worked toward was as follows.
 
 1. Receive and validate the webhook, then durably record relevant job events.
 2. Recognize this pool's labels and select the allowed Linux or macOS image.
@@ -238,8 +241,8 @@ The label mapping is deliberately small:
 
 | Required labels | Local image | Intended work |
 | --- | --- | --- |
-| `self-hosted`, `Linux`, `ARM64`, `tart` | `ubuntu` | General .NET, web, and automation jobs |
-| `self-hosted`, `macOS`, `ARM64`, `tart` | `macos27xcode` | Xcode and Apple platform builds |
+| `self-hosted`, `Linux`, `ARM64`, `example-ci` | `example-ubuntu-ci` | General .NET, web, and automation jobs |
+| `self-hosted`, `macOS`, `ARM64`, `example-ci` | `example-macos-ci` | Xcode and Apple platform builds |
 
 Labels are routing inputs. Repository access and runner groups still need to restrict who can use this infrastructure. Unknown label combinations should never turn into arbitrary image names or host commands.
 
@@ -253,7 +256,7 @@ The guest images do not contain registration tokens or organization API credenti
 
 That registration token expires after one hour. The expiry controls when it can be used to register; it does not impose a one-hour job limit after successful registration. If bootstrap fails long enough for the token to expire, the manager needs a new token.
 
-A GitHub App installation token with the appropriate organization runner permissions is a suitable authentication path. Its renewal belongs in the manager. The VM gets only what it needs to register and execute its job, and credentials must stay out of persisted command logs.
+The manager uses a GitHub App installation token to request registration tokens. The app’s private key stays on the host, and the guest receives the temporary token it needs to register.
 
 ### Cleanup Is Part of the Job
 
@@ -265,14 +268,12 @@ Those are validation requirements for the manager, not claims that every recover
 
 ## Resource Limits and Isolation Still Matter
 
-The Linux and macOS pools share one physical Mac. Separate pool limits need a shared host budget for memory, CPU, and disk headroom, including space for growing clone disks. I will start with conservative concurrency and measure boot times, peak memory, and actual job duration before increasing it. macOS guest licensing and platform limits also need to be respected.
+Memory sets the one-VM limit on this Mac, and the host also needs disk headroom for the base image and writable clones. A separate Linux pool would share those same resources. The hosted fallback lets builds continue during clone replacement or when the Mac is offline.
 
-Both images here are ARM64. Dependencies and third-party actions need to support that architecture. Docker-based actions and service containers also have their own requirements: [GitHub requires a Linux runner with Docker installed](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#requirements-for-self-hosted-runner-machines). Tart alone does not provide that runtime; on this M2 setup I would validate that capability separately rather than assume it works inside the guest.
+Both prototype images are ARM64, as is the current macOS guest. Dependencies and third-party actions need to support that architecture. Docker-based actions and service containers also have their own requirements: [GitHub requires a Linux runner with Docker installed](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#requirements-for-self-hosted-runner-machines). Tart alone does not provide that runtime; I would test Docker support inside the guest before routing jobs that depend on it.
 
 VMs improve separation from the host, but shared folders, network access, SSH credentials, and signing secrets can cross that boundary. My default is no writable host home-directory mounts and no host management credentials in job environments. I still need to control which repositories and workflow changes may execute here.
 
 ## Where This Leaves the Fleet
 
-The original LaunchDaemon fleet was a practical way to get builds running. This design keeps the Mac mini useful while moving build state into guests that can be thrown away.
-
-The Ubuntu test established the single-job runner path. The next milestone is compiling and validating the manager on the host, exercising the macOS path, and testing recovery and cleanup before replacing the persistent fleet. The target is a small system whose behavior is easy to inspect: choose the right image, boot a clean guest, run one job, retain the evidence, and remove the environment.
+The original LaunchDaemon fleet was a practical way to get builds running. The Mac mini still handles a useful share of CI, and each local job now gets a clean guest. On this machine, one runner is enough to make use of the hardware I already have. When work overlaps, GitHub-hosted runners give it somewhere to go.
