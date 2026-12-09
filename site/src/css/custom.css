@@ -19,6 +19,7 @@
   --zc-highlight: #d9f57e;
   --zc-note: #a3441a;
   --zc-teal: #0f766e;
+  --zc-hero-mark: #c6f24e;
 
   /* Type */
   --zc-font-display: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
@@ -100,6 +101,7 @@
   --zc-highlight: rgba(198, 242, 78, 0.32);
   --zc-note: #ffb38a;
   --zc-teal: #5eead4;
+  --zc-hero-mark: #0f766e;
 
   --ifm-color-primary: #c6f24e;
   --ifm-color-primary-dark: #baef31;
