@@ -1,0 +1,10 @@
+bin/
+obj/
+*.pem
+*.key
+*.pfx
+*.p12
+id_*
+known_hosts*
+.env*
+appsettings.Local.json

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Product>GitHub Actions Tart Manager Example</Product>
+    <Description>Maintains one disposable macOS GitHub Actions runner in Tart.</Description>
+  </PropertyGroup>
+</Project>
