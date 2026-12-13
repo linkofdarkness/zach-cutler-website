@@ -229,13 +229,18 @@ code {
   padding: var(--zc-space-14) 0;
 }
 
+/* Space the cards on the row, not on the card: the card fills its column
+   (height: 100%), so a margin on it overflowed and the stacked cards touched. */
+.skills-section .row {
+  row-gap: var(--zc-space-6);
+}
+
 .skill-card {
   height: 100%;
   background: var(--zc-surface);
   border: 1px solid var(--zc-rule);
   border-radius: var(--zc-radius-lg);
   padding: var(--zc-space-6);
-  margin-bottom: var(--zc-space-6);
   transition: transform 0.2s ease;
 }
 
