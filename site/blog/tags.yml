@@ -127,3 +127,8 @@ digital-ocean:
   label: DigitalOcean
   permalink: /digital-ocean
   description: Posts about DigitalOcean infrastructure and setup.
+
+komodo:
+  label: Komodo
+  permalink: /komodo
+  description: Posts about Komodo and container deployment.
