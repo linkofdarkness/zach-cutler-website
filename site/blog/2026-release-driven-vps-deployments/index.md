@@ -9,7 +9,7 @@ description: "How I moved my .NET applications from building on a VPS to publish
 keywords: [GitHub Actions, GHCR, GitHub Container Registry, ASP.NET Core, .NET, Docker Compose, VPS, CI/CD, release automation]
 ---
 
-I've been running a number of my websites and APIs on a VPS using Docker Compose. Each application had a Dockerfile on the server that would consume a local checkout of its source code, restore NuGet packages, build the application, and create a container image. It was a pretty straightforward setup, and it worked well when I only had a handful of things to deploy.
+I've been running a number of my websites and APIs on a VPS using Docker Compose, with [Komodo](https://komo.do/) to deploy and monitor my stacks. Each application had a Dockerfile on the server that would consume a local checkout of its source code, restore NuGet packages, build the application, and create a container image. It was a pretty straightforward setup, and it worked well when I only had a handful of things to deploy.
 
 As the number of applications grew, I started spending more of my deployment time keeping those source checkouts up to date and waiting for builds to finish on a machine that was also serving production traffic. I already use GitHub Releases for versioning my applications, so I decided to make a release the point at which I build and publish a container image.
 
@@ -250,7 +250,7 @@ docker compose logs --tail 100 api
 
 Compose pulls the new image and recreates the container when the image or service configuration has changed. The application state remains in the mounted host directories. If I need to roll back to a previous application release, I can specify its version tag in Compose and follow the same process, assuming that image is still retained and compatible with the current data and configuration.
 
-I use [Komodo](https://komo.do/) to manage the stacks on the VPS. During this migration, I also moved its persistent communication and encryption keys to a data directory, alongside the service's other configuration on disk. That let me recreate the containers while preserving the existing Komodo instance. I also learned that Periphery's `PERIPHERY_CONNECT_AS` setting must match the existing server name in Komodo. I had renamed mine through the UI, and its new configuration was still trying to connect under the original name.
+During this migration, I also moved Komodo's persistent communication and encryption keys to a data directory, alongside the service's other configuration on disk. That let me recreate the containers while preserving the existing Komodo instance. I also learned that Periphery's `PERIPHERY_CONNECT_AS` setting must match the existing server name in Komodo. I had renamed mine through the UI, and its new configuration was still trying to connect under the original name.
 
 ## Where I'm At Now
 
