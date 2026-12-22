@@ -15,6 +15,8 @@ As the number of applications grew, I started spending more of my deployment tim
 
 I'm now using GitHub Actions to publish my .NET applications to [GitHub Container Registry (GHCR)](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry). Komodo manages the deployment of those images using the Compose files in my infrastructure repository. That gives me a single place to manage the services running on the VPS, while keeping the application and infrastructure configuration in their respective repositories.
 
+One of my favorite parts of this setup is that I no longer need to SSH into my VPS every time I want to deploy an application. I can merge a pull request and publish a release on the go from the GitHub app or an agent harness. GitHub Actions takes care of publishing the container images, and Komodo handles the deployment on the server. I can get an update into production without sitting down at my computer or opening a server terminal.
+
 <!-- truncate -->
 
 ## The Deployment Model
