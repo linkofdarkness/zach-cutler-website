@@ -1,0 +1,257 @@
+---
+slug: 2026-release-driven-vps-deployments
+title: "Moving My VPS Deployments to GitHub Container Registry"
+date: 2026-12-22
+authors:
+  - name: Zach Cutler
+tags: [github, github-actions, dotnet, aspnet, docker, compose, vps, automation, devops]
+description: "How I moved my .NET applications from building on a VPS to publishing versioned container images with GitHub Actions and deploying with Docker Compose."
+keywords: [GitHub Actions, GHCR, GitHub Container Registry, ASP.NET Core, .NET, Docker Compose, VPS, CI/CD, release automation]
+---
+
+I've been running a number of my websites and APIs on a VPS using Docker Compose. Each application had a Dockerfile on the server that would consume a local checkout of its source code, restore NuGet packages, build the application, and create a container image. It was a pretty straightforward setup, and it worked well when I only had a handful of things to deploy.
+
+As the number of applications grew, I started spending more of my deployment time keeping those source checkouts up to date and waiting for builds to finish on a machine that was also serving production traffic. I already use GitHub Releases for versioning my applications, so I decided to make a release the point at which I build and publish a container image.
+
+I'm now publishing my .NET applications to [GitHub Container Registry (GHCR)](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) and pulling those images down to the VPS. The infrastructure repository contains the Compose files, nginx configuration, and the other things needed to run the applications.
+
+<!-- truncate -->
+
+## The Deployment Model
+
+Here's what the new flow looks like.
+
+~~~mermaid
+flowchart LR
+  release["Publish GitHub release"]
+  build["Build and test"]
+  subgraph jobs["GitHub Actions publish jobs"]
+    api["API image"]
+    web["Web image"]
+    admin["Admin image"]
+  end
+  registry["GitHub Container Registry"]
+  vps["VPS / Docker Compose"]
+  release --> build
+  build --> api
+  build --> web
+  build --> admin
+  api --> registry
+  web --> registry
+  admin --> registry
+  registry -->|Pull image| vps
+~~~
+
+A release tells GitHub Actions to check out the released source, verify that it builds and passes its tests, and publish the required container images. When I'm ready to deploy, the server pulls those images and recreates the relevant services. Which configuration to use, where to persist data, and how nginx routes traffic are still concerns of the infrastructure repository.
+
+For the image itself, I wanted three tags.
+
+- **Release version** (`1.2.3`) lets me deploy a particular release.
+- **Commit SHA** (`sha-<commit>`) allows me to identify the source revision used to build the image.
+- **Latest** (`latest`) lets my Compose services track the most recently published container.
+
+Those tags point to the same image when it's published. Docker tags can be reassigned, so a digest is the option to use if I need to pin the image immutably. I've also set my workflows to keep the five most recent package versions. That gives me a small rollback window without accumulating every image forever.
+
+## Building Containers with the .NET SDK
+
+Most of the applications I host are ASP.NET Core applications. The Dockerfiles I had been maintaining were all variations of the same multi-stage build, so I opted to use the [container publishing support in the .NET SDK](https://learn.microsoft.com/en-us/dotnet/core/docker/publish-as-container).
+
+With a .NET web project, I can publish an image directly to GHCR using a command similar to this one.
+
+~~~bash
+export ContainerImageTags="1.2.3;sha-$(git rev-parse HEAD);latest"
+
+dotnet publish src/MyApp.Web/MyApp.Web.csproj   -c Release --os linux --arch x64   -t:PublishContainer   -p:ContainerRegistry=ghcr.io   -p:ContainerRepository=my-org/my-app-web
+~~~
+
+The SDK handles the application publish and creation of the image using an appropriate .NET base image. I can specify an architecture, base image, runtime user, or other settings as needed through MSBuild properties. For my simple web and API applications, this covers most of the work my Dockerfiles had been doing.
+
+## Publishing on a GitHub Release
+
+I have repositories that need to publish multiple container images. For instance, one application has a web frontend, a separate API, and an admin site. I wanted to build and test their common solution once and publish the containers in parallel.
+
+To do this, I've created a composite action in each repository that publishes an individual project and cleans up its old images. Then I have a workflow that calls the action for each project using a matrix.
+
+### Workflow
+
+Below is a simplified example of `.github/workflows/publish-ghcr.yml`. Change the example project paths and package names to match your repository. If your solution includes mobile applications or platform-specific projects, you may need to build and test the relevant projects individually on the Linux runner.
+
+~~~yaml
+name: Publish to GHCR
+run-name: Publish ${{ github.event.release.tag_name }} from ${{ github.event.release.target_commitish }}
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.checkout.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        id: checkout
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: |
+          dotnet build -c Release
+          dotnet test -c Release --no-build
+
+  publish:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: src/MyApp.Web/MyApp.Web.csproj
+            package-name: my-app-web
+          - project: src/MyApp.Api/MyApp.Api.csproj
+            package-name: my-app-api
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build-and-test.outputs.commit }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: ./.github/actions/publish-ghcr
+        with:
+          project: ${{ matrix.project }}
+          package-name: ${{ matrix.package-name }}
+          release-tag: ${{ github.event.release.tag_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+~~~
+
+I pass the commit checked out in the build job to each publish job. That keeps every image tied to the same tested revision, even when the publish jobs land on different runners.
+
+The workflow is triggered when the release is published, including releases previously saved as drafts. The release tag is what gets added to the container image. The run name also includes the release's target commitish, which is usually the branch chosen at release creation but can be a commit SHA.
+
+### Composite Action
+
+Here's the action at `.github/actions/publish-ghcr/action.yml`.
+
+~~~yaml
+name: Publish GHCR container
+description: Publish a .NET container image and prune old package versions.
+
+inputs:
+  project:
+    description: Path to the project
+    required: true
+  package-name:
+    description: GHCR container package name
+    required: true
+  release-tag:
+    description: GitHub release tag
+    required: true
+  token:
+    description: GitHub token with package access
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Authenticate with GHCR
+      uses: docker/login-action@v3
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ inputs.token }}
+
+    - name: Publish container
+      shell: bash
+      env:
+        PROJECT_PATH: ${{ inputs.project }}
+        CONTAINER_REPOSITORY: ${{ github.repository_owner }}/${{ inputs.package-name }}
+        RELEASE_TAG: ${{ inputs.release-tag }}
+      run: |
+        image_tag=${RELEASE_TAG//+/_}
+        export ContainerImageTags="latest;sha-$(git rev-parse HEAD);${image_tag}"
+
+        dotnet publish "$PROJECT_PATH" \
+          -c Release --os linux --arch x64 \
+          -t:PublishContainer \
+          -p:ContainerRegistry=ghcr.io \
+          -p:ContainerRepository="${CONTAINER_REPOSITORY,,}"
+
+    - name: Clean up old images
+      uses: actions/delete-package-versions@v5
+      with:
+        package-name: ${{ inputs.package-name }}
+        package-type: container
+        min-versions-to-keep: 5
+        token: ${{ inputs.token }}
+~~~
+
+The workflow supplies a package name, project path, and release tag, while the action handles the rest. The image version uses an underscore in place of the plus sign in SemVer build metadata, since Docker image tags don't allow the plus character.
+
+The repository's `GITHUB_TOKEN` can authenticate the push to GHCR with the permissions declared in the workflow, including cleanup when the repository has administrative access to the package. For existing packages, make sure you've connected the package to the repository and granted the repository the appropriate Actions access.
+
+### When Another Workflow Creates the Release
+
+Some of my mobile applications already have an automation workflow that creates a GitHub release and publishes to various app stores. There's a wrinkle here. If a workflow creates a release using its own `GITHUB_TOKEN`, GitHub won't start another workflow in response to that release event. This is designed to avoid recursively triggering workflows.
+
+In those repositories, my container publishing workflow is reusable. It accepts a release tag through `workflow_call`, checks out that tag, and is invoked directly by the existing release automation when it creates a new release. It retains the normal `release: published` trigger for releases I publish through GitHub myself.
+
+See [GitHub's documentation on triggering workflows from workflows](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) for more information about that behavior.
+
+## Updating the VPS
+
+The actual change to my Compose files was pretty small. Where I had a build context referencing a checkout, I now have an image reference. A service might look something like this.
+
+~~~yaml
+services:
+  api:
+    image: ghcr.io/my-org/my-app-api:latest
+    restart: unless-stopped
+    env_file:
+      - ./api/vars.env
+      - ./api/secrets.env
+    volumes:
+      - ./api/data/data-protection-keys:/data-protection-keys
+      - ./api/appsettings.json:/app/appsettings.Production.json:ro
+      - ./api/keyvault.pem:/app/keyvault.pem:ro
+    networks:
+      edge:
+        aliases:
+          - my-app-api
+
+networks:
+  edge:
+    external: true
+~~~
+
+The two environment files illustrate how I'm working toward managing configuration. Nonsecret variables can live in a tracked `vars.env`, while credentials are kept on the VPS in a gitignored `secrets.env`. The paths for configuration, certificates, and persistent application data should match what your application actually needs.
+
+An important thing to account for when moving away from a Dockerfile is anything that was previously copied into its runtime image. I had a service that expected an Azure Key Vault certificate at `/app/keyvault.pem`. I initially missed its volume mount when switching over to GHCR. The resulting image passed the build and test jobs, but the API crashed on the VPS because its Azure credential could no longer find the certificate. Adding the read-only bind mount restored that file where the application expected it.
+
+The runtime user is also worth checking. The .NET container tools can default to a non-root user. Existing Dockerfiles might have run as a different user, and your mounted files need to be accessible by whichever user runs the container. This includes any directories the application writes to.
+
+### Deploying a Release
+
+For private images, the VPS needs authorization to pull from GHCR. I use the registry credentials on the host and grant them access to the relevant packages. GitHub documents authenticating with a [personal access token (classic) scoped to read packages](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-with-a-personal-access-token-classic).
+
+After a release has successfully completed publishing, I can run the following from the directory containing the Compose file.
+
+~~~bash
+docker compose pull api
+docker compose up -d api
+docker compose logs --tail 100 api
+~~~
+
+Compose pulls the new image and recreates the container when the image or service configuration has changed. The application state remains in the mounted host directories. If I need to roll back to a previous application release, I can specify its version tag in Compose and follow the same process, assuming that image is still retained and compatible with the current data and configuration.
+
+## Where I'm At Now
+
+I rolled this change out across eight repositories and their twelve containerized application services. The first batch of release workflows quickly highlighted a couple of things I needed to clean up. In addition to the missing Key Vault mount, one repository still had an old release workflow that tried to build a Node.js site and deploy it over FTP, even though it had since become an ASP.NET Core application. The new GHCR workflow successfully published its images, and the old workflow was no longer useful.
+
+Another repository failed its locked NuGet restore because a security advisory had been published against one of its pinned packages. Catching that problem in the release pipeline gave me the opportunity to patch the dependency and test the fix before trying another deployment.
+
+I like how this has simplified application updates. GitHub Actions now handles the build, tests, and container publishing for an application release. My VPS can spend its time running the applications, using images I can identify and pull whenever I'm ready to deploy.
