@@ -228,7 +228,9 @@ networks:
     external: true
 ~~~
 
-The two environment files illustrate how I'm working toward managing configuration. Nonsecret variables can live in a tracked `vars.env`, while credentials are kept on the VPS in a gitignored `secrets.env`. The paths for configuration, certificates, and persistent application data should match what your application actually needs.
+I've also standardized how I manage environment variables. Nonsecret settings live in a tracked `vars.env`, while credentials are kept on the VPS in a gitignored `secrets.env`. Compose loads the variables first, then the secrets. Each application has its own pair of files, and Komodo Core and Periphery have separate directories and pairs. The paths for configuration, certificates, and persistent application data match what each application needs.
+
+There is a distinction between a service's `env_file` and the environment Compose uses to interpret the Compose file itself. For stacks that use variable substitution in their image references, volume paths, or other Compose settings, I also pass the appropriate files with `--env-file`. This mattered when I redeployed Komodo, which uses environment variables in its backup mount and MongoDB connection configuration. [Docker's documentation on variable interpolation](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/) covers this behavior.
 
 An important thing to account for when moving away from a Dockerfile is anything that was previously copied into its runtime image. I had a service that expected an Azure Key Vault certificate at `/app/keyvault.pem`. I initially missed its volume mount when switching over to GHCR. The resulting image passed the build and test jobs, but the API crashed on the VPS because its Azure credential could no longer find the certificate. Adding the read-only bind mount restored that file where the application expected it.
 
@@ -248,10 +250,20 @@ docker compose logs --tail 100 api
 
 Compose pulls the new image and recreates the container when the image or service configuration has changed. The application state remains in the mounted host directories. If I need to roll back to a previous application release, I can specify its version tag in Compose and follow the same process, assuming that image is still retained and compatible with the current data and configuration.
 
+I use [Komodo](https://komo.do/) to manage the stacks on the VPS. During this migration, I also moved its persistent communication and encryption keys to a data directory, alongside the service's other configuration on disk. That let me recreate the containers while preserving the existing Komodo instance. I also learned that Periphery's `PERIPHERY_CONNECT_AS` setting must match the existing server name in Komodo. I had renamed mine through the UI, and its new configuration was still trying to connect under the original name.
+
 ## Where I'm At Now
 
 I rolled this change out across eight repositories and their twelve containerized application services. The first batch of release workflows quickly highlighted a couple of things I needed to clean up. In addition to the missing Key Vault mount, one repository still had an old release workflow that tried to build a Node.js site and deploy it over FTP, even though it had since become an ASP.NET Core application. The new GHCR workflow successfully published its images, and the old workflow was no longer useful.
 
 Another repository failed its locked NuGet restore because a security advisory had been published against one of its pinned packages. Catching that problem in the release pipeline gave me the opportunity to patch the dependency and test the fix before trying another deployment.
 
+With those issues resolved, I redeployed all eight stacks through Komodo. At the end of the rollout, all 22 current containers were running without restarts, all twelve application containers were using their GHCR images, and every configured Docker health check was passing.
+
 I like how this has simplified application updates. GitHub Actions now handles the build, tests, and container publishing for an application release. My VPS can spend its time running the applications, using images I can identify and pull whenever I'm ready to deploy.
+
+### What's Next
+
+The next thing I want to tackle is a backup and recovery strategy for Komodo and for the VPS as a whole. The application images can be recreated from GitHub. Databases, mounted application data, host configuration, credentials, and certificates still need a reliable recovery plan. Komodo itself also needs a separate backup of its encryption and identity keys alongside its [database backups](https://komo.do/docs/setup/backup).
+
+I still need to decide what to back up, where to store the backups, how long to retain them, and how to test recovery. I'd like to be able to restore the entire VPS confidently if something happens to it.
