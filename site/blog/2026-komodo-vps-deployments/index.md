@@ -1,5 +1,5 @@
 ---
-slug: 2026-release-driven-vps-deployments
+slug: 2026-komodo-vps-deployments
 title: "Deploying to My VPS with Komodo and GitHub Container Registry"
 date: 2026-12-22
 authors:
