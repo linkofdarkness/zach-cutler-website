@@ -9,9 +9,9 @@ description: "How I moved my .NET applications from building on a VPS to publish
 keywords: [GitHub Actions, GHCR, GitHub Container Registry, ASP.NET Core, .NET, Docker Compose, VPS, CI/CD, release automation]
 ---
 
-I've been running a number of my websites and APIs on a VPS using Docker Compose, with [Komodo](https://komo.do/) to deploy and monitor my stacks. Each application had a Dockerfile on the server that would consume a local checkout of its source code, restore NuGet packages, build the application, and create a container image. It was a pretty straightforward setup, and it worked well when I only had a handful of things to deploy.
+I've been running a number of my websites and APIs on a VPS using Docker Compose. Each application had a Dockerfile on the server that would consume a local checkout of its source code, restore NuGet packages, build the application, and create a container image. It was a pretty straightforward setup, and it worked well when I only had a handful of things to deploy.
 
-As the number of applications grew, I started spending more of my deployment time keeping those source checkouts up to date and waiting for builds to finish on a machine that was also serving production traffic. I already use GitHub Releases for versioning my applications, so I decided to make a release the point at which I build and publish a container image.
+As the number of applications grew, I started spending more of my deployment time keeping those source checkouts up to date and waiting for builds to finish on a machine that was also serving production traffic. I already use GitHub Releases for versioning my applications, so I decided to make a release the point at which I build and publish a container image. I also adopted [Komodo](https://komo.do/) to deploy and monitor my Docker Compose stacks from one place.
 
 I'm now publishing my .NET applications to [GitHub Container Registry (GHCR)](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) and pulling those images down to the VPS. The infrastructure repository contains the Compose files, nginx configuration, and the other things needed to run the applications.
 
