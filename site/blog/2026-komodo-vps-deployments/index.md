@@ -31,7 +31,7 @@ One of the things I like most about this setup is that I can deploy an applicati
 I already use GitHub Releases to version my applications, so I decided to use a published release as the trigger for my deployment pipeline.
 
 ~~~mermaid
-flowchart TD
+flowchart LR
   release["Publish a GitHub release"]
   build["GitHub Actions builds and tests"]
   registry["Publish images to GHCR"]
