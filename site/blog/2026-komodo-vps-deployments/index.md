@@ -138,7 +138,7 @@ Here is the release workflow pattern I use for repositories that publish multipl
 
 ### GitHub Actions Workflow
 
-The workflow belongs in `.github/workflows/publish-ghcr.yml`. The project paths and image names below are examples.
+The workflow belongs in `.github/workflows/publish-ghcr.yml`. This self-contained example builds and tests the solution, authenticates with GHCR, publishes each matrix project with the three image tags, and keeps the five most recent package versions. The project paths and image names below are examples.
 
 ~~~yaml
 name: Publish to GHCR
@@ -185,71 +185,36 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - uses: ./.github/actions/publish-ghcr
+      - name: Authenticate with GHCR
+        uses: docker/login-action@v3
         with:
-          project: ${{ matrix.project }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish container
+        shell: bash
+        env:
+          PROJECT_PATH: ${{ matrix.project }}
+          CONTAINER_REPOSITORY: ${{ github.repository_owner }}/${{ matrix.package-name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          image_tag=${RELEASE_TAG//+/_}
+          export ContainerImageTags="latest;sha-$(git rev-parse HEAD);${image_tag}"
+
+          dotnet publish "$PROJECT_PATH" \
+            -c Release --os linux --arch x64 \
+            -t:PublishContainer \
+            -p:ContainerRegistry=ghcr.io \
+            -p:ContainerRepository="${CONTAINER_REPOSITORY,,}"
+
+      - name: Clean up old images
+        uses: actions/delete-package-versions@v5
+        with:
           package-name: ${{ matrix.package-name }}
-          release-tag: ${{ github.event.release.tag_name }}
+          package-type: container
+          min-versions-to-keep: 5
           token: ${{ secrets.GITHUB_TOKEN }}
-~~~
-
-The publishing job uses a composite action, which I keep in the application repository so I can share the same steps among the different projects.
-
-### Composite Publishing Action
-
-This is a simplified version of `.github/actions/publish-ghcr/action.yml`. It authenticates with GHCR using the workflow's GitHub token, publishes the image with the three tags, and removes package versions beyond the five I retain.
-
-~~~yaml
-name: Publish GHCR container
-description: Publish a .NET container image and prune old package versions.
-
-inputs:
-  project:
-    description: Path to the project
-    required: true
-  package-name:
-    description: GHCR container package name
-    required: true
-  release-tag:
-    description: GitHub release tag
-    required: true
-  token:
-    description: GitHub token with package access
-    required: true
-
-runs:
-  using: composite
-  steps:
-    - name: Authenticate with GHCR
-      uses: docker/login-action@v3
-      with:
-        registry: ghcr.io
-        username: ${{ github.actor }}
-        password: ${{ inputs.token }}
-
-    - name: Publish container
-      shell: bash
-      env:
-        PROJECT_PATH: ${{ inputs.project }}
-        CONTAINER_REPOSITORY: ${{ github.repository_owner }}/${{ inputs.package-name }}
-        RELEASE_TAG: ${{ inputs.release-tag }}
-      run: |
-        image_tag=${RELEASE_TAG//+/_}
-        export ContainerImageTags="latest;sha-$(git rev-parse HEAD);${image_tag}"
-
-        dotnet publish "$PROJECT_PATH" \
-          -c Release --os linux --arch x64 \
-          -t:PublishContainer \
-          -p:ContainerRegistry=ghcr.io \
-          -p:ContainerRepository="${CONTAINER_REPOSITORY,,}"
-
-    - name: Clean up old images
-      uses: actions/delete-package-versions@v5
-      with:
-        package-name: ${{ inputs.package-name }}
-        package-type: container
-        min-versions-to-keep: 5
-        token: ${{ inputs.token }}
 ~~~
 
 The underscore substitution in the release tag allows me to use versions with SemVer build metadata, since Docker tags cannot contain a plus sign. The SDK also allows overrides such as the base image or runtime user if a particular application needs them.
