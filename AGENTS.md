@@ -16,6 +16,7 @@ Guidance for AI agents working in this repository is found within the `.agents` 
 ## Blog article tags
 
 - When creating or updating a blog article, verify that every tag in its front matter is defined in `site/blog/tags.yml`. Add any missing tag definitions with a label, permalink, and description as part of the same change.
+- Avoid symbols in blog tag labels where practical, especially ampersands (`&`), which can produce invalid XML in Docusaurus's Atom feed. Use separate tags for combined topics when appropriate.
 
 ## Rules
 

@@ -7,7 +7,7 @@ last_update:
   author: Zach Cutler
 authors:
   - name: Zach Cutler
-tags: [aspnet, dotnet, csharp, tips]
+tags: [aspnet, dotnet, csharp, tips, tricks]
 description: "Practical tips for working with ASP.NET Core Minimal APIs — from endpoint filters to validation patterns."
 keywords: [ASP.NET Core, Minimal APIs, C#, .NET, web API, tips]
 ---
