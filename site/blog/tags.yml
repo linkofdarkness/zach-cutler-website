@@ -74,9 +74,14 @@ automation:
   description: Posts about automation workflows, scripts, and infrastructure.
 
 tips:
-  label: Tips & Tricks
+  label: Tips
   permalink: /tips
   description: Quick tips, gotchas, and PSAs for developers.
+
+tricks:
+  label: Tricks
+  permalink: /tricks
+  description: Useful techniques and shortcuts for developers.
 
 discovery:
   label: Discovery
