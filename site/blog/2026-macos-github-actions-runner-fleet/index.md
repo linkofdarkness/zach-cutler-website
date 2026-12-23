@@ -16,7 +16,7 @@ keywords: [GitHub Actions, self-hosted runners, macOS, LaunchDaemons, launchd, C
 
 > **December 2026 update**
 >
-> My 8 GB Mac mini now keeps one disposable macOS runner ready at a time. GitHub-hosted runners handle the fallback when the Mac is busy or unavailable. The original proposal also included running Linux jobs on the Mac with Apple’s `container` tool. I deferred that part of the proposal. The [Tart runner follow-up](/blog/2026-ephemeral-github-actions-runners-with-tart) explains what I ended up using and why.
+> My 8 GB Mac mini now keeps one disposable macOS runner ready at a time. GitHub-hosted runners handle the fallback when the Mac is busy or unavailable. The original proposal also included running Linux jobs on the Mac with Apple’s `container` tool. I deferred that part of the proposal. The [Tart runner follow-up](../2026-ephemeral-github-actions-runners-with-tart/index.md) explains what I ended up using and why.
 
 GitHub Actions are awesome. They make it easy to run compilation and tests on pull requests, automate release pipelines, publish packages, and keep project automation close to the code it supports.
 

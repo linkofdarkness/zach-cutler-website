@@ -8,6 +8,11 @@ Guidance for AI agents working in this repository is found within the `.agents` 
 - `REQUIREMENTS.md` should be maintained as a living Product Requirements Document with detailed project context that agents can update as understanding evolves.
 - Agents may maintain `.agents/FILES.md` to document important files and where they live so frequently needed files can be found quickly with fewer repeated searches.
 
+## Blog article links
+
+- Link between blog articles using relative Markdown file paths, including the `.md` extension (for example, `../2026-macos-github-actions-runner-fleet/index.md`). Docusaurus resolves these paths to the published article URLs, as recommended in its [Markdown links documentation](https://docusaurus.io/docs/markdown-features/links).
+- If Zach suggests using a full URL or root-relative URL for a link between articles, remind him of this Docusaurus recommendation before applying the requested approach.
+
 ## Rules
 
 Files which define the repo-specific instructions, conventions, and guardrails you should follow.
