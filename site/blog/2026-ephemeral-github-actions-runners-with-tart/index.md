@@ -16,7 +16,7 @@ keywords: [GitHub Actions, ephemeral runners, Tart, Mac mini, Linux, macOS, ARM6
 
 ## Why Use Disposable Runners?
 
-My original Mac mini setup ran several persistent GitHub Actions runners directly on macOS. That gave me parallel builds, but jobs could inherit workspaces, SDKs, caches, and other changes left by earlier jobs. For that setup, see [Running a Small GitHub Actions Runner Fleet on macOS](/blog/2026-macos-github-actions-runner-fleet).
+My original Mac mini setup ran several persistent GitHub Actions runners directly on macOS. That gave me parallel builds, but jobs could inherit workspaces, SDKs, caches, and other changes left by earlier jobs. For that setup, see [Running a Small GitHub Actions Runner Fleet on macOS](../2026-macos-github-actions-runner-fleet/index.md).
 
 A disposable runner gives each job a fresh copy of the same macOS image. Keep shared platform tooling like Xcode in the image, declare project dependencies in each workflow, and delete the VM when the job ends. On my 8 GB Mac mini, I keep one guest ready and use GitHub-hosted runners when the Mac is busy or offline.
 
@@ -138,7 +138,7 @@ Set the image name, SSH user and key paths, and GitHub organization, group, and 
 
 ## Tradeoffs Compared With Persistent Runners
 
-The [persistent LaunchDaemon fleet](/blog/2026-macos-github-actions-runner-fleet) shares the host’s macOS installation across several workers. Tart gives each job a clean workspace and a fresh copy of the same OS and tools. That makes it easier to reproduce failures caused by the environment and keeps ordinary build changes inside a VM. The persistent fleet uses fewer resources per worker and can reuse local dependencies between builds.
+The [persistent LaunchDaemon fleet](../2026-macos-github-actions-runner-fleet/index.md) shares the host’s macOS installation across several workers. Tart gives each job a clean workspace and a fresh copy of the same OS and tools. That makes it easier to reproduce failures caused by the environment and keeps ordinary build changes inside a VM. The persistent fleet uses fewer resources per worker and can reuse local dependencies between builds.
 
 - **Disk space.** Tart’s Tahoe base image alone is a 25 GB download. Plan for the local image, Xcode and its platform components, and the writable data that accumulates in a clone during a build. The persistent fleet shares one host Xcode installation. [Tart Quick Start](https://tart.run/quick-start/)
 - **Memory and CPU.** The macOS guest gets 5 GiB of RAM and four virtual CPUs in my setup. The host still needs memory and CPU for macOS and the manager, even while the guest is waiting for a job.

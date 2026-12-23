@@ -19,8 +19,8 @@ I wanted to be able to merge a pull request, publish a release in GitHub, and ha
 
 If you're interested in running GitHub Actions on your own hardware, I've written two articles about my Mac mini runner setup.
 
-- [Running a Small GitHub Actions Runner Fleet on macOS](https://zachcutler.me/blog/2026-macos-github-actions-runner-fleet)
-- [Running One Disposable GitHub Actions Runner on an 8 GB Mac mini](https://zachcutler.me/blog/2026-ephemeral-github-actions-runners-with-tart)
+- [Running a Small GitHub Actions Runner Fleet on macOS](../2026-macos-github-actions-runner-fleet/index.md)
+- [Running One Disposable GitHub Actions Runner on an 8 GB Mac mini](../2026-ephemeral-github-actions-runners-with-tart/index.md)
 
 :::
 

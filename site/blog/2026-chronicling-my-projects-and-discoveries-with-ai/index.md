@@ -33,7 +33,7 @@ There's usually quite a bit that happens between coming up with a solution and h
 
 I work through the implementation, test it, fix whatever comes up, and eventually get it deployed. Sometimes putting it into actual use reveals another problem or gives me a reason to revisit an earlier decision. All of that becomes part of the story behind the article.
 
-My GitHub Actions runner setup is a good example. I originally built a [small runner fleet on a Mac mini](https://zachcutler.me/blog/2026-macos-github-actions-runner-fleet). Over time, I revisited that setup and ended up running [one disposable runner with Tart](https://zachcutler.me/blog/2026-ephemeral-github-actions-runners-with-tart), with GitHub-hosted runners available as a fallback. Both approaches have their own articles on this site, and the original article links to the newer solution.
+My GitHub Actions runner setup is a good example. I originally built a [small runner fleet on a Mac mini](../2026-macos-github-actions-runner-fleet/index.md). Over time, I revisited that setup and ended up running [one disposable runner with Tart](../2026-ephemeral-github-actions-runners-with-tart/index.md), with GitHub-hosted runners available as a fallback. Both approaches have their own articles on this site, and the original article links to the newer solution.
 
 If you're working through something similar, knowing why I changed direction can be just as helpful as seeing how to configure the final version.
 
