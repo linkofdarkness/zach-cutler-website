@@ -67,6 +67,10 @@ I run Core behind my existing nginx reverse proxy and give Periphery access to D
 
 In Komodo, a Docker Compose project is managed as a Stack. Since I already had several Compose projects running on my VPS, I could use those same files and associate each Stack with my server in Komodo. I made sure each Stack used the existing Compose project name so it would manage the containers belonging to that project.
 
+For example, the Stack for this website uses **Files on Server**, with its run directory pointing to the existing Compose project and its file path set to the Compose file.
+
+![Komodo Stack configuration for the Zach Cutler website showing the selected server, run directory, Compose file, and deployment controls](./komodo-stack-configuration.png)
+
 I can deploy a Stack manually from the web interface, which is useful while setting it up and testing configuration changes. For everyday application releases, though, I wanted Komodo to handle deployments automatically.
 
 ## Configuring Automatic Deployments
