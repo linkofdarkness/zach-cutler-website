@@ -53,6 +53,16 @@ github-actions:
   permalink: /github-actions
   description: Posts about GitHub Actions workflows, runners, and CI/CD automation.
 
+github-apps:
+  label: GitHub Apps
+  permalink: /github-apps
+  description: Posts about GitHub Apps, integrations, authentication, and repository automation.
+
+security:
+  label: Security
+  permalink: /security
+  description: Posts about software security, authentication, access control, and credential management.
+
 macos:
   label: macOS
   permalink: /macos
