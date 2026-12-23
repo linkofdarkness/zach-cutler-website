@@ -9,6 +9,8 @@ description: "How I use GitHub Releases, GitHub Actions, GHCR, and Komodo to aut
 keywords: [Komodo, GitHub Actions, GHCR, GitHub Container Registry, ASP.NET Core, .NET, Docker Compose, VPS, CI/CD, release automation]
 ---
 
+![Komodo dragon overseeing an automated GitHub container deployment pipeline to a VPS](./komodo-hero.webp)
+
 Until recently, deploying one of my websites or APIs meant logging into my VPS, pulling the latest source code, and rebuilding its Docker containers. It worked well enough when I only had a few applications running on the server. As I added more of them, I found myself repeating the same steps across multiple projects and waiting for builds to finish on the machine that was serving production traffic.
 
 I wanted to be able to merge a pull request, publish a release in GitHub, and have the application update on its own. To accomplish this, I set up [Komodo](https://komo.do/) on my VPS and moved my application builds to GitHub Actions, which now publishes container images to [GitHub Container Registry (GHCR)](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).
