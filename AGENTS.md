@@ -13,6 +13,10 @@ Guidance for AI agents working in this repository is found within the `.agents` 
 - Link between blog articles using relative Markdown file paths, including the `.md` extension (for example, `../2026-macos-github-actions-runner-fleet/index.md`). Docusaurus resolves these paths to the published article URLs, as recommended in its [Markdown links documentation](https://docusaurus.io/docs/markdown-features/links).
 - If Zach suggests using a full URL or root-relative URL for a link between articles, remind him of this Docusaurus recommendation before applying the requested approach.
 
+## Blog article tags
+
+- When creating or updating a blog article, verify that every tag in its front matter is defined in `site/blog/tags.yml`. Add any missing tag definitions with a label, permalink, and description as part of the same change.
+
 ## Rules
 
 Files which define the repo-specific instructions, conventions, and guardrails you should follow.
