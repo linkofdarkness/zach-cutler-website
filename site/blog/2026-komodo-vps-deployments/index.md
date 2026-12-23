@@ -63,6 +63,27 @@ Those figures give me a rough idea of the management overhead. The actual usage 
 
 I run Core behind my existing nginx reverse proxy and give Periphery access to Docker and the directory containing my Compose projects. I followed the [Komodo setup documentation](https://komo.do/docs/setup) and configured the two environment files for Core and Periphery.
 
+### Connecting Komodo to GitHub
+
+I use two separate GitHub personal access tokens to give Komodo access to code repositories and the container registry. Both can be created from **Settings > Developer settings > Personal access tokens** in GitHub.
+
+For repository access, I use a fine-grained token. This lets me select the repositories Komodo can access and grant read-only access to their contents. A Git account is useful if Komodo needs to clone a private repository, such as when a Stack references Compose files stored in GitHub. My existing Stacks use files on the VPS.
+
+![GitHub fine-grained personal access tokens showing the Komodo code repositories token](./github-komodo-repository-token.png)
+
+For pulling private images from GHCR, I use a classic token with only the `read:packages` scope. GitHub currently requires a classic personal access token for this type of registry authentication. The account also needs permission to read the packages Komodo will pull. [GitHub personal access tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens), [GitHub Container Registry authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-with-a-personal-access-token-classic).
+
+![GitHub classic personal access token for Komodo container registry with read:packages scope](./github-komodo-registry-token.png)
+
+In Komodo, I have both accounts configured under **Settings > Providers**. To add them through the UI, use **New Account** in each of the corresponding sections and supply your GitHub username and token.
+
+- **Git Accounts** uses `github.com` with the fine-grained repository token.
+- **Registry Accounts** uses `ghcr.io` with the classic registry token.
+
+![Komodo Providers settings showing github.com under Git Accounts and ghcr.io under Registry Accounts](./komodo-github-providers.png)
+
+The registry account is the one Komodo uses for my automatic image updates. GitHub Actions publishes new images with its own workflow token, so Komodo only needs read access to the registry. [Komodo provider configuration](https://komo.do/docs/configuration/providers).
+
 ### Adding My Existing Compose Projects
 
 In Komodo, a Docker Compose project is managed as a Stack. Since I already had several Compose projects running on my VPS, I could use those same files and associate each Stack with my server in Komodo. I made sure each Stack used the existing Compose project name so it would manage the containers belonging to that project.
@@ -99,7 +120,7 @@ I repeated this for the application stacks I wanted to automate. The five-minute
 
 ## Publishing Images to GitHub Container Registry
 
-The other half of this setup is getting the application images into a registry that Komodo can pull from. Since my source code and release process are already on GitHub, GHCR was a natural fit.
+The other half of this setup is getting the application images into a registry that Komodo can pull from. Since my source code and release process are already on GitHub, [GHCR](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) was a natural fit.
 
 I publish each image with three tags.
 
@@ -263,7 +284,7 @@ services:
 
 My production configuration, certificates and application data remain on the VPS and are mounted into the containers. I keep nonsecret environment settings in `vars.env` and credentials in a gitignored `secrets.env`.
 
-For private images, the Docker host needs permission to pull from GHCR. I use registry credentials that have access to the relevant packages. [GitHub's container registry authentication documentation](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-with-a-personal-access-token-classic) and [Komodo's registry provider settings](https://komo.do/docs/configuration/providers) cover the authentication options.
+With the GHCR registry account configured earlier, Komodo can pull the private images referenced in my Compose files.
 
 Once a Stack is running with these image references, I can publish a new application release without updating its Compose file. The `latest` tag is what connects the registry to Komodo's automatic update procedure. The container keeps its existing configuration and mounted data when Komodo redeploys it.
 
