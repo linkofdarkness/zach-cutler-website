@@ -5,127 +5,102 @@ date: 2026-12-22
 authors:
   - name: Zach Cutler
 tags: [github, github-actions, dotnet, aspnet, docker, compose, vps, automation, devops, komodo]
-description: "How I use GitHub Actions to publish versioned .NET container images to GHCR and Komodo to automatically deploy Docker Compose stacks on my VPS every time a new image is available."
+description: "How I use GitHub Releases, GitHub Actions, GHCR, and Komodo to automatically deploy my Docker Compose applications to a VPS."
 keywords: [Komodo, GitHub Actions, GHCR, GitHub Container Registry, ASP.NET Core, .NET, Docker Compose, VPS, CI/CD, release automation]
 ---
 
-I've been running a number of my websites and APIs on a VPS using Docker Compose. Each application had a Dockerfile on the server that would consume a local checkout of its source code, restore NuGet packages, build the application, and create a container image. It was a pretty straightforward setup, and it worked well when I only had a handful of things to deploy.
+Until recently, deploying one of my websites or APIs meant logging into my VPS, pulling the latest source code, and rebuilding its Docker containers. It worked well enough when I only had a few applications running on the server. As I added more of them, I found myself repeating the same steps across multiple projects and waiting for builds to finish on the machine that was serving production traffic.
 
-Each application has its own GitHub repository. I also maintain a separate infrastructure repository containing the Docker Compose files and other server configuration, with a checkout on the VPS.
+I wanted to be able to merge a pull request, publish a release in GitHub, and have the application update on its own. To accomplish this, I set up [Komodo](https://komo.do/) on my VPS and moved my application builds to GitHub Actions, which now publishes container images to [GitHub Container Registry (GHCR)](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).
 
-As the number of applications grew, I started spending more of my deployment time keeping those source checkouts up to date and waiting for builds to finish on a machine that was also serving production traffic. I wanted a way to deploy and monitor all those Compose stacks from one place, so I installed [Komodo](https://komo.do/) on the VPS. I already use GitHub Releases for versioning my applications, which made a release a natural point to build and publish a container image that Komodo could deploy.
-
-I'm now using GitHub Actions to publish my .NET applications to [GitHub Container Registry (GHCR)](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry). Komodo manages the deployment of those images using the Compose files in my infrastructure repository. I can now release a new version of an application independently of the configuration used to run it on my VPS.
-
-One of my favorite parts of this setup is that I no longer need to log into the VPS or even open the Komodo interface to deploy an application. I can merge a pull request and publish a release on the go from the GitHub app or an agent harness. GitHub Actions builds and publishes the container images, and Komodo checks for updated images every five minutes and deploys them automatically. I can get an update into production without sitting down at my computer or opening a server terminal.
+One of the things I like most about this setup is that I can deploy an application on the go. I can merge and publish a release from the GitHub app on my phone or through an agent harness. After the release workflow finishes, Komodo picks up the new container images automatically. I don't even have to open Komodo, let alone SSH into the server.
 
 <!-- truncate -->
 
-## The Deployment Model
+## From a GitHub Release to Production
 
-Here's what the new flow looks like.
+I already use GitHub Releases to version my applications, so I decided to use a published release as the trigger for my deployment pipeline.
 
 ~~~mermaid
-flowchart LR
-  release["Publish GitHub release"]
-  build["Build and test"]
-  subgraph jobs["GitHub Actions publish jobs"]
-    api["API image"]
-    web["Web image"]
-    admin["Admin image"]
-  end
-  registry["GitHub Container Registry"]
-  infra["Infrastructure repository"]
-  checkout["VPS infrastructure checkout"]
-  core["Komodo Core"]
-  periphery["Komodo Periphery"]
-  vps["Docker Compose stacks"]
-  release --> build
-  build --> api
-  build --> web
-  build --> admin
-  api --> registry
-  web --> registry
-  admin --> registry
-  infra -->|Git pull| checkout
-  checkout -->|Compose files| periphery
-  core -->|Global Auto Update every 5 min| periphery
-  periphery -->|Check image digests| registry
-  periphery -->|Pull and recreate| vps
-  registry -->|Release images| vps
+flowchart TD
+  release["Publish a GitHub release"]
+  build["GitHub Actions builds and tests"]
+  registry["Publish images to GHCR"]
+  komodo["Komodo Global Auto Update<br/>Every 5 minutes"]
+  running["Updated Docker Compose services on VPS"]
+  release --> build --> registry
+  komodo -->|Check image digests| registry
+  registry -->|New image available| komodo
+  komodo -->|Pull images and redeploy| running
 ~~~
 
-A release tells GitHub Actions to check out the released source, verify that it builds and passes its tests, and publish the required container images. Komodo runs its Global Auto Update procedure every five minutes to check for newer images. When it detects an updated image digest, Periphery pulls the image and applies the Compose configuration automatically. Which configuration to use, where to persist data, and how nginx routes traffic are still concerns of the infrastructure repository.
+The release workflow builds and tests the code associated with the release before publishing its container images. Every five minutes, Komodo checks for updates to the images used by my applications. If a new image is available, Komodo pulls it down and redeploys the affected services.
 
-For the image itself, I wanted three tags.
+The Compose files and their configuration still live in a separate infrastructure repository I keep checked out on the VPS. Each application's source code and release workflow live in its own repository. This lets me update an application without having to change its Compose file for every release.
 
-- **Release version** (`1.2.3`) lets me deploy a particular release.
-- **Commit SHA** (`sha-<commit>`) allows me to identify the source revision used to build the image.
-- **Latest** (`latest`) lets my Compose services track the most recently published container and gives Komodo a stable tag to monitor for automatic updates.
+## Setting Up Komodo
 
-Those tags point to the same image when it's published. Docker tags can be reassigned, so a digest is the option to use if I need to pin the image immutably. I've also set my workflows to keep the five most recent package versions. That gives me a small rollback window without accumulating every image forever.
+Komodo is a self-hosted application for managing Docker deployments, Compose stacks, servers, and automation. It gives me a centralized web interface where I can see which services are running on my VPS, view their logs, and manage their deployments.
 
-## Setting Up Komodo on the VPS
+Komodo itself runs on my VPS in Docker Compose with three services.
 
-Komodo itself runs as a Docker Compose stack on my VPS. I added its Compose file and nginx configuration to the same infrastructure repository I already use to manage the server.
+- **Core** hosts the web interface and API and manages the resources and scheduled procedures.
+- **Periphery** is the agent that performs the Docker operations on the server.
+- **MongoDB** stores Komodo's configuration and state.
 
-There are three services in that stack.
+I run Core behind my existing nginx reverse proxy and give Periphery access to Docker and the directory containing my Compose projects. I followed the [Komodo setup documentation](https://komo.do/docs/setup) and configured the two environment files for Core and Periphery.
 
-- **Core** provides the web interface and API where I configure stacks, initiate deployments, and monitor the results.
-- **Periphery** runs alongside Core and carries out operations on the Docker host. It has access to the Docker socket and the infrastructure directories it needs to deploy my existing Compose files.
-- **MongoDB** persists Komodo's configuration and state.
+### Adding My Existing Compose Projects
 
-The Core service sits behind my existing nginx reverse proxy. Periphery's root directory is mounted at the same path on the host and inside its container, which is important because Compose resolves bind mounts on the Docker host. I use the existing infrastructure checkout under that directory so a deployment has access to the local configuration and data alongside its Compose file.
+In Komodo, a Docker Compose project is managed as a Stack. Since I already had several Compose projects running on my VPS, I could use those same files and associate each Stack with my server in Komodo. I made sure each Stack used the existing Compose project name so it would manage the containers belonging to that project.
 
-The [Komodo setup documentation](https://komo.do/docs/setup) explains how to install Core and connect a Periphery agent. From there, I can represent an existing Compose project as a [Stack](https://komo.do/docs/deploy/compose). Each Stack is associated with the Server that will run it and the Compose file for the project. Komodo can use Compose files already present on a host or clone them directly from Git. I already use a [GitHub App to pull configuration updates](../2026-github-apps-for-personal-automation/index.md) onto the VPS, so Komodo can use the existing checkout.
+I can deploy a Stack manually from the web interface, which is useful while setting it up and testing configuration changes. For everyday application releases, though, I wanted Komodo to handle deployments automatically.
 
-When importing a running Compose project, the project name and paths matter. Using the same Compose project name and files allows Komodo to manage the existing containers and their accompanying configuration. This was particularly helpful because I was migrating services that were already running on the machine.
+## Configuring Automatic Deployments
 
-I started by moving the Lod Softworks website from a local Docker build to a GHCR image deployed through Komodo. Then I applied the same pattern to my other first-party applications.
+I set up the automatic deployment behavior through Komodo's web interface using two settings.
 
-### Enabling Automatic Image Updates
+### Schedule Global Auto Update
 
-After configuring the two environment files required for Komodo Core and Periphery, I configured automatic deployments entirely through the Komodo web interface. It took two changes.
+Komodo already has a procedure called **Global Auto Update**.
 
-#### Schedule Global Auto Update
-
-I opened **Procedures > Global Auto Update**, an existing procedure in Komodo. Under **Schedule**, I enabled the schedule, selected the English format, and set its expression to **Every 5 minutes**.
+I opened **Procedures > Global Auto Update** and went to its **Schedule** settings. With the schedule enabled and the format set to **English**, I changed the expression to **Every 5 minutes**.
 
 ![Komodo Global Auto Update procedure with its English schedule set to Every 5 minutes](./komodo-global-auto-update-schedule.png)
 
-#### Enable Auto Update for a Stack
+This is the schedule Komodo uses to run its checks for available image updates.
 
-Next, I opened **Stacks**, selected the relevant application stack, and navigated to its **Auto Update** settings. I enabled the **Auto Update** toggle. I repeated this for the other application stacks I wanted to manage this way.
+### Enable Auto Update for Each Stack
+
+Under **Stacks**, I selected the application stack I wanted to update automatically, opened its **Auto Update** settings, and enabled the **Auto Update** toggle.
 
 ![Komodo Stack settings showing Poll for Updates and Auto Update enabled, with Full Stack Auto Update disabled](./komodo-stack-auto-update.png)
 
-The scheduled procedure checks the images used by my stacks every five minutes. When it finds a newer image in GHCR for a service with Auto Update enabled on its Stack, Komodo pulls the image and redeploys the service automatically. I leave Full Stack Auto Update disabled so Komodo can update the affected services individually.
+With Auto Update enabled, Komodo redeploys a service when it discovers that a newer image exists for it. I leave **Full Stack Auto Update** disabled so only the services with updated images need to be redeployed.
 
-These two settings are what make automated releases possible. I can publish a release in GitHub and let Komodo take care of deploying the updated images on its next scheduled run.
+I repeated this for the application stacks I wanted to automate. The five-minute schedule and the per-stack Auto Update setting take care of the deployment side of my workflow.
 
-## Building Containers with the .NET SDK
+## Publishing Images to GitHub Container Registry
 
-Most of the applications I host are ASP.NET Core applications. The Dockerfiles I had been maintaining were all variations of the same multi-stage build, so I opted to use the [container publishing support in the .NET SDK](https://learn.microsoft.com/en-us/dotnet/core/docker/publish-as-container).
+The other half of this setup is getting the application images into a registry that Komodo can pull from. Since my source code and release process are already on GitHub, GHCR was a natural fit.
 
-With a .NET web project, I can publish an image directly to GHCR using a command similar to this one.
+I publish each image with three tags.
 
-~~~bash
-export ContainerImageTags="1.2.3;sha-$(git rev-parse HEAD);latest"
+- **Release version**, such as `1.2.3`, so I can deploy a specific version of an application.
+- **Commit SHA**, such as `sha-<commit>`, so I can trace an image back to the exact commit it was built from.
+- **Latest**, which is the tag I reference in my Compose files. When I publish a new release, its new image digest is available under that same tag for Komodo to pick up.
 
-dotnet publish src/MyApp.Web/MyApp.Web.csproj   -c Release --os linux --arch x64   -t:PublishContainer   -p:ContainerRegistry=ghcr.io   -p:ContainerRepository=my-org/my-app-web
-~~~
+All three tags reference the same image when it is first published. I also keep the five most recent package versions to give myself a small rollback window.
 
-The SDK handles the application publish and creation of the image using an appropriate .NET base image. I can specify an architecture, base image, runtime user, or other settings as needed through MSBuild properties. For my simple web and API applications, this covers most of the work my Dockerfiles had been doing.
+### Publishing .NET Images Without a Dockerfile
 
-## Publishing on a GitHub Release
+Most of my applications are built with ASP.NET Core, so I took advantage of the [.NET SDK's built-in container publishing support](https://learn.microsoft.com/en-us/dotnet/core/docker/publish-as-container). I can publish my web or API project directly to GHCR from a GitHub Actions runner with `dotnet publish`.
 
-I have repositories that need to publish multiple container images. For instance, one application has a web frontend, a separate API, and an admin site. I wanted to build and test their common solution once and publish the containers in parallel.
+Here is the release workflow pattern I use for repositories that publish multiple projects, such as a website and its API. It runs the build and tests once and uses a matrix to publish each project's image from the same tested commit.
 
-To do this, I've created a composite action in each repository that publishes an individual project and cleans up its old images. Then I have a workflow that calls the action for each project using a matrix.
+### GitHub Actions Workflow
 
-### Workflow
-
-Below is a simplified example of `.github/workflows/publish-ghcr.yml`. Change the example project paths and package names to match your repository. If your solution includes mobile applications or platform-specific projects, you may need to build and test the relevant projects individually on the Linux runner.
+The workflow belongs in `.github/workflows/publish-ghcr.yml`. The project paths and image names below are examples.
 
 ~~~yaml
 name: Publish to GHCR
@@ -180,13 +155,11 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
 ~~~
 
-I pass the commit checked out in the build job to each publish job. That keeps every image tied to the same tested revision, even when the publish jobs land on different runners.
+The publishing job uses a composite action, which I keep in the application repository so I can share the same steps among the different projects.
 
-The workflow is triggered when the release is published, including releases previously saved as drafts. The release tag is what gets added to the container image. The run name also includes the release's target commitish, which is usually the branch chosen at release creation but can be a commit SHA.
+### Composite Publishing Action
 
-### Composite Action
-
-Here's the action at `.github/actions/publish-ghcr/action.yml`.
+This is a simplified version of `.github/actions/publish-ghcr/action.yml`. It authenticates with GHCR using the workflow's GitHub token, publishes the image with the three tags, and removes package versions beyond the five I retain.
 
 ~~~yaml
 name: Publish GHCR container
@@ -241,21 +214,21 @@ runs:
         token: ${{ inputs.token }}
 ~~~
 
-The workflow supplies a package name, project path, and release tag, while the action handles the rest. The image version uses an underscore in place of the plus sign in SemVer build metadata, since Docker image tags don't allow the plus character.
+The underscore substitution in the release tag allows me to use versions with SemVer build metadata, since Docker tags cannot contain a plus sign. The SDK also allows overrides such as the base image or runtime user if a particular application needs them.
 
-The repository's `GITHUB_TOKEN` can authenticate the push to GHCR with the permissions declared in the workflow, including cleanup when the repository has administrative access to the package. For existing packages, make sure you've connected the package to the repository and granted the repository the appropriate Actions access.
+For an existing GHCR package, the repository running the workflow needs the appropriate package access to publish and clean up old versions. The workflow grants its token `packages: write`.
 
-### When Another Workflow Creates the Release
+### Releases Created by Other Workflows
 
-Some of my mobile applications already have an automation workflow that creates a GitHub release and publishes to various app stores. There's a wrinkle here. If a workflow creates a release using its own `GITHUB_TOKEN`, GitHub won't start another workflow in response to that release event. This is designed to avoid recursively triggering workflows.
+Several of my mobile applications already have release workflows that publish to app stores. When another workflow creates a release with its own `GITHUB_TOKEN`, that event does not trigger my separate GHCR workflow. I make the publishing workflow reusable using `workflow_call` and invoke it directly from the mobile release workflow, passing the release tag along so the container images are built from the same version.
 
-In those repositories, my container publishing workflow is reusable. It accepts a release tag through `workflow_call`, checks out that tag, and is invoked directly by the existing release automation when it creates a new release. It retains the normal `release: published` trigger for releases I publish through GitHub myself.
+I also keep the regular `release: published` trigger for releases that I publish myself. [GitHub's documentation on triggering workflows](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) explains this behavior.
 
-See [GitHub's documentation on triggering workflows from workflows](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) for more information about that behavior.
+## Using Registry Images in Docker Compose
 
-## Configuring Compose Stacks in Komodo
+My older Compose services used `build:` to build images on the VPS. To move a service to the new workflow, I replaced the build configuration with the corresponding image from GHCR.
 
-The actual change to my Compose files was pretty small. Where I had a build context referencing a checkout, I now have an image reference. A service might look something like this.
+For example, a service in my production Compose setup looks something like this.
 
 ~~~yaml
 services:
@@ -269,61 +242,30 @@ services:
       - ./api/data/data-protection-keys:/data-protection-keys
       - ./api/appsettings.json:/app/appsettings.Production.json:ro
       - ./api/keyvault.pem:/app/keyvault.pem:ro
-    networks:
-      edge:
-        aliases:
-          - my-app-api
-
-networks:
-  edge:
-    external: true
 ~~~
 
-I've also standardized how I manage environment variables. Nonsecret settings live in a tracked `vars.env`, while credentials are kept on the VPS in a gitignored `secrets.env`. Compose loads the variables first, then the secrets. Each application has its own pair of files, and Komodo Core and Periphery have separate directories and pairs. The paths for configuration, certificates, and persistent application data match what each application needs.
+My production configuration, certificates and application data remain on the VPS and are mounted into the containers. I keep nonsecret environment settings in `vars.env` and credentials in a gitignored `secrets.env`.
 
-There is a distinction between a service's `env_file` and the environment Compose uses to interpret the Compose file itself. For stacks that use variable substitution in their image references, volume paths, or other Compose settings, I also pass the appropriate files with `--env-file`. This mattered when I redeployed Komodo, which uses environment variables in its backup mount and MongoDB connection configuration. [Docker's documentation on variable interpolation](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/) covers this behavior.
+For private images, the Docker host needs permission to pull from GHCR. I use registry credentials that have access to the relevant packages. [GitHub's container registry authentication documentation](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-with-a-personal-access-token-classic) and [Komodo's registry provider settings](https://komo.do/docs/configuration/providers) cover the authentication options.
 
-An important thing to account for when moving away from a Dockerfile is anything that was previously copied into its runtime image. I had a service that expected an Azure Key Vault certificate at `/app/keyvault.pem`. I initially missed its volume mount when switching over to GHCR. The resulting image passed the build and test jobs, but the API crashed on the VPS because its Azure credential could no longer find the certificate. Adding the read-only bind mount restored that file where the application expected it.
+Once a Stack is running with these image references, I can publish a new application release without updating its Compose file. The `latest` tag is what connects the registry to Komodo's automatic update procedure. The container keeps its existing configuration and mounted data when Komodo redeploys it.
 
-The runtime user is also worth checking. The .NET container tools can default to a non-root user. Existing Dockerfiles might have run as a different user, and your mounted files need to be accessible by whichever user runs the container. This includes any directories the application writes to.
+## What I Learned During the Migration
 
-### Automatically Deploying a Release
+I started with the Lod Softworks website and eventually rolled out the same publishing and deployment model across eight application repositories and twelve application containers.
 
-For private images, the VPS needs authorization to pull from GHCR. I use the registry credentials on the host and grant them access to the relevant packages. GitHub documents authenticating with a [personal access token (classic) scoped to read packages](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-with-a-personal-access-token-classic). Komodo also supports [registry accounts](https://komo.do/docs/configuration/providers) for its deployments.
+One of my APIs relied on an Azure Key Vault certificate that its previous Dockerfile had copied into the image. The new registry image built successfully, but the API crashed on deployment because it could no longer find the certificate. I fixed that by mounting the existing certificate from the VPS at the path the application expected. I also had to account for the runtime user of the SDK-generated image and its access to mounted files.
 
-Once automatic updates are configured, my normal deployment process is straightforward.
+The release workflows caught a few unrelated problems in the applications, too. One repository still had a release workflow that tried to deploy an old Node.js version of the site over FTP. Another had a locked NuGet dependency that failed restore because of a security advisory. Moving the build to the release workflow gave me a chance to resolve those problems before deployment.
 
-1. Merge the changes to the application repository and publish a GitHub release.
-2. GitHub Actions builds and tests the application, then publishes the new container images with their release, commit, and latest tags.
-3. Komodo detects the new image digests during its next scheduled Global Auto Update run.
-4. Periphery pulls the new images and recreates the relevant Compose services automatically.
+For applications that publish multiple images, each image can become available at a different time. Komodo may update one service before the next image is published, so I need to keep that in mind when making changes that require multiple services to be upgraded together.
 
-The time to deployment includes the GitHub Actions run, the wait until Komodo's next poll, and the time needed to pull and start the containers. My application data remains in the mounted host directories.
-
-Because the images in a multi-service application are published separately, Komodo may pick up one updated image before another is ready. I need to account for that when introducing changes that require coordinated updates across services.
-
-I can still open a Stack in Komodo to deploy it manually if I need an immediate update, apply an infrastructure configuration change, or troubleshoot a failure. The same interface lets me see the deployment history, service status, health checks, and logs.
-
-If I need to roll back to a previous application release, I can pin the desired version tag in Compose before redeploying the Stack. That keeps the automatic updater tracking the selected tag instead of the latest release. The version must still be available and compatible with the current data and configuration. When I'm ready to resume automatic release deployments, I can switch the image reference back to the latest tag.
-
-Routine releases now make their way to the VPS without me having to open Komodo or a server terminal.
-
-### What I Learned Running Komodo
-
-During this migration, I also moved Komodo's persistent communication and encryption keys to a data directory, alongside the service's other configuration on disk. That let me recreate the containers while preserving the existing Komodo instance. I also learned that Periphery's `PERIPHERY_CONNECT_AS` setting must match the existing server name in Komodo. I had renamed mine through the UI, and its new configuration was still trying to connect under the original name.
+If I run into a problem with a release, I can open Komodo and inspect the deployment history, container status, health checks, or logs. I can also point Compose at a retained version tag and redeploy manually to roll back, assuming the old version is compatible with the current application data. Once the problem is resolved, I can switch it back to `latest` to resume automatic deployments.
 
 ## Where I'm At Now
 
-I rolled this change out across eight repositories and their twelve containerized application services. The first batch of release workflows quickly highlighted a couple of things I needed to clean up. In addition to the missing Key Vault mount, one repository still had an old release workflow that tried to build a Node.js site and deploy it over FTP, even though it had since become an ASP.NET Core application. The new GHCR workflow successfully published its images, and the old workflow was no longer useful.
+By the end of the migration, all twelve application containers were running from images published to GHCR and all configured Docker health checks were passing. With the automatic updates configured, I only need to publish a release for routine application deployments. GitHub Actions takes care of compiling, testing, and publishing, and Komodo takes care of getting the new images running on the VPS. The wait for Komodo's next check is generally only a few minutes after the images become available.
 
-Another repository failed its locked NuGet restore because a security advisory had been published against one of its pinned packages. Catching that problem in the release pipeline gave me the opportunity to patch the dependency and test the fix before trying another deployment.
+The next thing I want to tackle is a proper backup and recovery strategy for the entire VPS. I can rebuild the images from my application repositories, but the databases, application data, host configuration, credentials, and Komodo's persistent configuration and encryption keys need their own recovery plan. Komodo provides [database backups](https://komo.do/docs/setup/backup), which will be part of that strategy.
 
-With those issues resolved, I redeployed all eight stacks through Komodo. At the end of the rollout, all 22 current containers were running without restarts, all twelve application containers were using their GHCR images, and every configured Docker health check was passing.
-
-I like how this has simplified application updates. GitHub Actions now handles the build, tests, and container publishing for an application release. Komodo checks GHCR for updated images every five minutes and automatically deploys them to my VPS. Publishing a GitHub release is now all I need to do for a routine application deployment. I still have the Komodo interface available when I need to inspect a service or manually manage a stack.
-
-### What's Next
-
-The next thing I want to tackle is a backup and recovery strategy for Komodo and for the VPS as a whole. The application images can be recreated from GitHub. Databases, mounted application data, host configuration, credentials, and certificates still need a reliable recovery plan. Komodo itself also needs a separate backup of its encryption and identity keys alongside its [database backups](https://komo.do/docs/setup/backup).
-
-I still need to decide what to back up, where to store the backups, how long to retain them, and how to test recovery. I'd like to be able to restore the entire VPS confidently if something happens to it.
+For now, I get to spend a lot less time SSHing into my server and can get application updates out from wherever I happen to be.
