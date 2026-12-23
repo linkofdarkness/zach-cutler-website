@@ -13,6 +13,15 @@ Until recently, deploying one of my websites or APIs meant logging into my VPS, 
 
 I wanted to be able to merge a pull request, publish a release in GitHub, and have the application update on its own. To accomplish this, I set up [Komodo](https://komo.do/) on my VPS and moved my application builds to GitHub Actions, which now publishes container images to [GitHub Container Registry (GHCR)](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).
 
+:::note Self-hosted GitHub Actions runners
+
+If you're interested in running GitHub Actions on your own hardware, I've written two articles about my Mac mini runner setup.
+
+- [Running a Small GitHub Actions Runner Fleet on macOS](../2026-macos-github-actions-runner-fleet/index.md)
+- [Running One Disposable GitHub Actions Runner on an 8 GB Mac mini](../2026-ephemeral-github-actions-runners-with-tart/index.md)
+
+:::
+
 One of the things I like most about this setup is that I can deploy an application on the go. I can merge and publish a release from the GitHub app on my phone or through an agent harness. After the release workflow finishes, Komodo picks up the new container images automatically. I don't even have to open Komodo, let alone SSH into the server.
 
 <!-- truncate -->
