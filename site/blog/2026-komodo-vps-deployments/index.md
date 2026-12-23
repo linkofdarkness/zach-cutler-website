@@ -49,13 +49,13 @@ flowchart LR
   admin --> registry
   infra -->|Git pull| checkout
   checkout -->|Compose files| periphery
-  core -->|Check for updates every 5 min| periphery
+  core -->|Global Auto Update every 5 min| periphery
   periphery -->|Check image digests| registry
   periphery -->|Pull and recreate| vps
   registry -->|Release images| vps
 ~~~
 
-A release tells GitHub Actions to check out the released source, verify that it builds and passes its tests, and publish the required container images. Komodo checks for a newer image at each five-minute polling interval. When it detects an updated image digest, Periphery pulls the image and applies the Compose configuration automatically. Which configuration to use, where to persist data, and how nginx routes traffic are still concerns of the infrastructure repository.
+A release tells GitHub Actions to check out the released source, verify that it builds and passes its tests, and publish the required container images. Komodo runs its Global Auto Update procedure every five minutes to check for newer images. When it detects an updated image digest, Periphery pulls the image and applies the Compose configuration automatically. Which configuration to use, where to persist data, and how nginx routes traffic are still concerns of the infrastructure repository.
 
 For the image itself, I wanted three tags.
 
@@ -85,21 +85,23 @@ I started by moving the Lod Softworks website from a local Docker build to a GHC
 
 ### Enabling Automatic Image Updates
 
-I configured the Komodo Core resource polling interval to five minutes in its environment.
+After configuring the two environment files required for Komodo Core and Periphery, I configured automatic deployments entirely through the Komodo web interface. It took two changes.
 
-~~~dotenv
-KOMODO_RESOURCE_POLL_INTERVAL=5-min
-~~~
+#### Schedule Global Auto Update
 
-For each application Stack that I want to deploy automatically, I enable polling for image updates and automatic updates. These are the corresponding configuration settings in Komodo.
+I opened **Procedures > Global Auto Update**, an existing procedure in Komodo. Under **Schedule**, I enabled the schedule, selected the English format, and set its expression to **Every 5 minutes**.
 
-~~~toml
-[stack.config]
-poll_for_updates = true
-auto_update = true
-~~~
+![Komodo Global Auto Update procedure with its English schedule set to Every 5 minutes](./komodo-global-auto-update-schedule.png)
 
-With these settings, Komodo detects changes to the image digests of the tags referenced in Compose and redeploys when it finds a newer image. Image polling alone gives me an update indicator, while automatic updates allow Komodo to apply the image without my intervention. See the [Stack configuration documentation](https://komo.do/docs/deploy/compose) for details.
+#### Enable Auto Update for a Stack
+
+Next, I opened **Stacks**, selected the relevant application stack, and navigated to its **Auto Update** settings. I enabled the **Auto Update** toggle. I repeated this for the other application stacks I wanted to manage this way.
+
+![Komodo Stack settings showing Poll for Updates and Auto Update enabled, with Full Stack Auto Update disabled](./komodo-stack-auto-update.png)
+
+The scheduled procedure checks the images used by my stacks every five minutes. When it finds a newer image in GHCR for a service with Auto Update enabled on its Stack, Komodo pulls the image and redeploys the service automatically. I leave Full Stack Auto Update disabled so Komodo can update the affected services individually.
+
+These two settings are what make automated releases possible. I can publish a release in GitHub and let Komodo take care of deploying the updated images on its next scheduled run.
 
 ## Building Containers with the .NET SDK
 
@@ -293,7 +295,7 @@ Once automatic updates are configured, my normal deployment process is straightf
 
 1. Merge the changes to the application repository and publish a GitHub release.
 2. GitHub Actions builds and tests the application, then publishes the new container images with their release, commit, and latest tags.
-3. Komodo detects the new image digests during its next five-minute polling cycle.
+3. Komodo detects the new image digests during its next scheduled Global Auto Update run.
 4. Periphery pulls the new images and recreates the relevant Compose services automatically.
 
 The time to deployment includes the GitHub Actions run, the wait until Komodo's next poll, and the time needed to pull and start the containers. My application data remains in the mounted host directories.
