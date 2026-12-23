@@ -1,4 +1,5 @@
 import React from 'react';
+import Link from '@docusaurus/Link';
 import OriginalBlogPostItemFooter from '@theme-original/BlogPostItem/Footer';
 import {useBlogPost} from '@docusaurus/plugin-content-blog/client';
 
@@ -23,6 +24,13 @@ export default function BlogPostItemFooter(): JSX.Element {
             details may be incomplete, incorrect, or become outdated over time.
             Please verify details against official documentation before applying
             them in production.
+          </p>
+          <p>
+            Learn more about how I use AI to write about my projects and
+            discoveries in{' '}
+            <Link to="/blog/2026-chronicling-my-projects-and-discoveries-with-ai">
+              Chronicling My Projects and Discoveries With the Help of AI
+            </Link>.
           </p>
         </section>
       ) : null}
