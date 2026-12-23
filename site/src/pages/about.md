@@ -37,10 +37,12 @@ A strong data layer is the foundation of any good application:
 
 ## This Blog
 
-This site is where I write about things I discover, projects I'm working on, and knowledge I think is worth sharing. Expect posts about:
+I started this site to keep a record of the projects I work on, the problems I solve, and the things I learn along the way. I write about software development, infrastructure, automation, and anything else I find interesting. Expect posts about:
 
 - **Discoveries** — New tools, libraries, patterns, or techniques I've stumbled on.
 - **Recent Projects** — Walkthroughs and retrospectives on things I've built.
 - **Knowledge Sharing** — Tips, gotchas, and PSAs for fellow developers.
+
+I often work with AI agents to explore ideas, implement and test solutions, and revisit what I've learned. AI also helps me turn those experiences into articles, which I review and refine before publishing. I've written more about that process in [Chronicling My Projects and Discoveries With the Help of AI](/blog/2026-chronicling-my-projects-and-discoveries-with-ai).
 
 If any of that sounds interesting, check out the [blog](/blog) or connect with me on [GitHub](https://github.com/linkofdarkness) or [LinkedIn](https://linkedin.com/in/zacharytcutler).
