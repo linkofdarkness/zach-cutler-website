@@ -31,7 +31,7 @@ One of the things I like most about this setup is that I can deploy an applicati
 I already use GitHub Releases to version my applications, so I decided to use a published release as the trigger for my deployment pipeline.
 
 ~~~mermaid
-flowchart LR
+flowchart TD
   release["Publish a GitHub release"]
   build["GitHub Actions builds and tests"]
   registry["Publish images to GHCR"]
@@ -49,13 +49,17 @@ The Compose files and their configuration still live in a separate infrastructur
 
 ## Setting Up Komodo
 
-Komodo is a self-hosted application for managing Docker deployments, Compose stacks, servers, and automation. It gives me a centralized web interface where I can see which services are running on my VPS, view their logs, and manage their deployments.
+Komodo is a lightweight, self-hosted application for managing Docker deployments, Compose stacks, servers, and automation. It gives me a centralized web interface where I can see which services are running on my VPS, view their logs, and manage their deployments.
 
 Komodo itself runs on my VPS in Docker Compose with three services.
 
 - **Core** hosts the web interface and API and manages the resources and scheduled procedures.
 - **Periphery** is the agent that performs the Docker operations on the server.
 - **MongoDB** stores Komodo's configuration and state.
+
+For a small setup like mine, where Komodo pulls and deploys images already built by GitHub Actions, the overhead is typically modest. In published idle measurements of single-server Komodo installations, the three services together used roughly 200–300 MiB of RAM. MongoDB accounted for most of that memory at approximately 130–215 MiB. One Komodo 2.4 test also reported idle CPU usage of around 1% of a CPU core and 3.1 GB of disk space for the three container images. [Komodo 2.3 resource measurements](https://jacar.es/en/how-to-install-komodo-with-docker/), [Komodo 2.4 resource measurements](https://noderings.com/blog/komodo-docker-compose-vps).
+
+Those figures give me a rough idea of the management overhead. The actual usage depends on the number of services Komodo manages and the amount of data stored in MongoDB. CPU and disk activity will also temporarily increase during image pulls and redeployments.
 
 I run Core behind my existing nginx reverse proxy and give Periphery access to Docker and the directory containing my Compose projects. I followed the [Komodo setup documentation](https://komo.do/docs/setup) and configured the two environment files for Core and Periphery.
 
