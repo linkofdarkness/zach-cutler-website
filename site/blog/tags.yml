@@ -147,3 +147,8 @@ komodo:
   label: Komodo
   permalink: /komodo
   description: Posts about Komodo and container deployment.
+
+gaming:
+  label: Gaming
+  permalink: /gaming
+  description: Posts about gaming, game clips, and social video workflows.
