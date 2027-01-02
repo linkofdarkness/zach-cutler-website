@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#0b1020"/>
+  <rect x="470" y="40" width="260" height="550" rx="28" fill="#161d33" stroke="#3b4a7a" stroke-width="3"/>
+  <rect x="490" y="90" width="220" height="330" rx="12" fill="#243b6b"/>
+  <polygon points="575,205 575,305 660,255" fill="#ffffff" opacity="0.92"/>
+  <rect x="520" y="445" width="160" height="18" rx="9" fill="#e8ecf8"/>
+  <rect x="545" y="478" width="110" height="14" rx="7" fill="#8fa3d9"/>
+  <rect x="520" y="525" width="70" height="26" rx="13" fill="#e1306c"/>
+  <rect x="605" y="525" width="70" height="26" rx="13" fill="#25f4ee"/>
+  <rect x="690" y="525" width="0" height="26" rx="13" fill="#ff0000"/>
+  <circle cx="300" cy="220" r="70" fill="none" stroke="#e1306c" stroke-width="8"/>
+  <rect x="272" y="192" width="56" height="56" rx="14" fill="none" stroke="#e1306c" stroke-width="8"/>
+  <circle cx="300" cy="220" r="14" fill="none" stroke="#e1306c" stroke-width="8"/>
+  <path d="M880 150 v180 a55 55 0 1 1 -55 -55" fill="none" stroke="#25f4ee" stroke-width="16" stroke-linecap="round"/>
+  <path d="M880 150 q10 55 65 65" fill="none" stroke="#fe2c55" stroke-width="16" stroke-linecap="round"/>
+  <rect x="180" y="400" width="180" height="110" rx="24" fill="#ff0000"/>
+  <polygon points="250,430 250,480 295,455" fill="#ffffff"/>
+  <text x="600" y="612" font-family="sans-serif" font-size="26" fill="#c7d2f2" text-anchor="middle">One clip queue, three platforms, one approval gate</text>
+</svg>
